@@ -57,8 +57,18 @@ function lister(racine: string, exclure: string): string[] {
   return res;
 }
 
-const echapperXml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const lireXml = (t: string) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+/** Texte d'un nœud XML : « & », « < », « > », et le retour chariot (sinon le lecteur XML le normalise). */
+const echapperTexte = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r/g, '&#13;');
+/** Valeur d'attribut : en plus, guillemets et sauts de ligne (un saut de ligne écrit tel quel deviendrait une espace). */
+const echapperAttribut = (t: string) => echapperTexte(t).replace(/"/g, '&quot;').replace(/\n/g, '&#10;').replace(/\t/g, '&#9;');
+const ENTITES: Record<string, string> = { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' };
+/** Décode un texte XML en une seule passe : entités nommées et références numériques (« &#10; », « &#x41; »). */
+export const lireXml = (t: string): string =>
+  t.replace(/&(?:#(\d{1,7})|#x([0-9a-fA-F]{1,6})|(lt|gt|quot|apos|amp));/g, (tout, dec?: string, hex?: string, nom?: string) => {
+    if (nom) return ENTITES[nom]!;
+    const code = dec !== undefined ? Number(dec) : parseInt(hex!, 16);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : tout;
+  });
 const echapperRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Une expression qui trouve d'un coup toutes les valeurs données, en mots entiers. */
@@ -80,11 +90,20 @@ function remplacements(v: Voile, o: OptionsCopie): Map<string, string> {
   return res;
 }
 
-/** Remplace les valeurs sensibles dans les textes et les attributs d'une partie XML. */
-function nettoyerXml(xml: string, re: RegExp | undefined, table: Map<string, string>): string {
+/**
+ * Remplace les valeurs sensibles dans les textes et les attributs d'une partie XML. Un texte ou un attribut
+ * sans valeur à remplacer est laissé octet pour octet tel quel (références « &#10; » comprises).
+ */
+export function nettoyerXml(xml: string, re: RegExp | undefined, table: Map<string, string>): string {
   if (!re) return xml;
-  const remplacer = (brut: string) => echapperXml(lireXml(brut).replace(re, (m) => table.get(m) ?? m));
-  return xml.replace(/>([^<]+)</g, (_, t: string) => `>${remplacer(t)}<`).replace(/="([^"]*)"/g, (_, t: string) => `="${remplacer(t)}"`);
+  const remplacer = (brut: string, echapper: (t: string) => string) => {
+    const texte = lireXml(brut);
+    if (texte.search(re) === -1) return brut;
+    return echapper(texte.replace(re, (m) => table.get(m) ?? m));
+  };
+  return xml
+    .replace(/>([^<]+)</g, (_, t: string) => `>${remplacer(t, echapperTexte)}<`)
+    .replace(/="([^"]*)"/g, (_, t: string) => `="${remplacer(t, echapperAttribut)}"`);
 }
 
 /**
@@ -143,7 +162,7 @@ async function copierExcel(chemin: string, o: OptionsCopie, voiler: (t: string) 
         const valeur = cellules.get(ref);
         if (valeur === undefined) return tout;
         const attributs = `${avant} r="${ref}"${apres}`.replace(/\s+t="[^"]*"/, '').replace(/\s+/g, ' ').trimEnd();
-        return `<c${attributs} t="inlineStr"><is><t xml:space="preserve">${echapperXml(valeur)}</t></is></c>`;
+        return `<c${attributs} t="inlineStr"><is><t xml:space="preserve">${echapperTexte(valeur)}</t></is></c>`;
       }),
     );
   });

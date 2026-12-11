@@ -116,3 +116,20 @@ describe('voile copie : autres formats et noms de fichiers', () => {
     await assert.rejects(copier(src, options(src)), /différent du dossier source/);
   });
 });
+
+describe('voile copie : le XML n’est réécrit que là où il le faut', () => {
+  it('références numériques (« &#10; ») gardées telles quelles, même dans un attribut voilé', async () => {
+    const { src, vers } = dossiers();
+    const validation = '<x prompt="Ligne 1&#10;Ligne 2" note="Julie Tremblay&#10;Soudeur">Texte&#13;suite &#x41;</x>';
+    writeFileSync(join(src, 'paie.xlsx'), xlsxComplet({ ...PAIE, extra: { nom: 'xl/validation.xml', contenu: validation } }));
+    const [r] = await copier(src, options(vers));
+    assert.equal(r?.statut, 'copie', r?.notes.join(' ') ?? '');
+    const xml = strFromU8(unzipSync(new Uint8Array(readFileSync(join(vers, 'paie.xlsx'))))['xl/validation.xml']!);
+    assert.equal(xml, '<x prompt="Ligne 1&#10;Ligne 2" note="[PERSONNE_1]&#10;Soudeur">Texte&#13;suite &#x41;</x>');
+  });
+
+  it('lireXml décode en une seule passe', async () => {
+    const { lireXml } = await import('../src/cli/copie.ts');
+    assert.equal(lireXml('A&amp;lt;B &#74;ulie &#x54;remblay &#99999999;'), 'A&lt;B Julie Tremblay &#99999999;');
+  });
+});
