@@ -1,0 +1,9 @@
+{
+  "//": "Vérifie que le moteur n'utilise aucune API Node : il doit tourner tel quel dans Next.js (Edge) et le navigateur.",
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "types": [],
+    "noEmit": true
+  },
+  "include": ["./**/*.ts"]
+}

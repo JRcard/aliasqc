@@ -1,0 +1,341 @@
+import { mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, extname } from 'node:path';
+import { createInterface } from 'node:readline';
+import { Coffre, leve, pose } from '../core/index.ts';
+import { analyser } from './analyse.ts';
+import { lireJamais } from './jamais-fichier.ts';
+import { resoudreChemin, resoudreDestination } from './chemins.ts';
+import { cheminCoffre, ecrireCoffre, lireCoffre } from './coffre-fichier.ts';
+import { modeleActif } from './config.ts';
+import { DOCUMENTS, extraireDocument } from './extraire.ts';
+import { extraire } from './lecture.ts';
+import { interrogerTableau } from './tableau.ts';
+import { normaliser } from '../core/index.ts';
+
+const INSTRUCTIONS = `voile protège les renseignements personnels et confidentiels (noms de personnes et d'entreprises, matricules, NAS, RAMQ, courriels, téléphones, codes postaux, cartes de crédit).
+- Pour lire un document de client ou d'entreprise (PDF, Word, Excel, CSV, texte), utilise toujours l'outil « lire » de voile plutôt que Read ou une commande shell.
+- Gros fichier : utilise les options feuille, pages, ligne_debut et ligne_fin de « lire » ; la réponse indique la suite si elle est coupée. Option coordonnees pour citer une cellule Excel.
+- Pour des totaux, des comptes ou des filtres sur un tableau, utilise l'outil « tableau » plutôt que de tout lire.
+- Pour produire des versions sans renseignements personnels de documents (par exemple pour les garder dans un dépôt git à la place des originaux), utilise l'outil « copier » : Excel et CSV gardent leur format (feuilles, formules, mise en forme), PDF et Word deviennent des .md voilés. Ne réécris pas les fichiers toi-même.
+- Si « lire » échoue sur un PDF scanné, ne le lis pas autrement (pas de Read, pas d'image) : explique-le à l'utilisateur.
+- Le texte reçu contient des jetons comme [PERSONNE_1], [ORGANISATION_2] ou [NAS_1] à la place des vraies valeurs. Garde-les exactement tels quels, ne les invente pas, ne les modifie pas.
+- Pour produire un fichier à partir de ces données, utilise l'outil « ecrire » de voile : il remet les vraies valeurs sur le poste de l'utilisateur, sans que tu les voies.`;
+
+const OUTILS = [
+  {
+    name: 'lire',
+    description:
+      "Lit un fichier (PDF, y compris scanné grâce à l'OCR local ; Word .docx .docm ; Excel .xlsx .xlsm ; CSV ; texte) et renvoie son contenu avec les renseignements personnels et confidentiels remplacés par des jetons comme [PERSONNE_1]. Les gros fichiers se lisent par morceaux.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        chemin: { type: 'string', description: 'Chemin du fichier, absolu de préférence.' },
+        feuille: { type: 'string', description: "Excel : nom d'une seule feuille à lire (tel qu'affiché)." },
+        ligne_debut: { type: 'number', description: 'Première ligne à lire (1 = début).' },
+        ligne_fin: { type: 'number', description: 'Dernière ligne à lire (incluse).' },
+        pages: { type: 'string', description: 'PDF : pages à lire, par exemple « 5 », « 10-20 » ou « 1,3,7-9 ».' },
+        coordonnees: { type: 'boolean', description: 'Excel : numéro de ligne Excel devant chaque ligne et lettre de chaque colonne (pour citer une cellule, ex. G12).' },
+        inclure_vides: { type: 'boolean', description: 'Excel : montrer aussi les lignes vides ou à zéro (omises par défaut).' },
+      },
+      required: ['chemin'],
+    },
+  },
+  {
+    name: 'tableau',
+    description:
+      "Calcule sur un tableau (Excel, CSV) sans tout lire : filtres, totaux, comptes, moyennes, regroupements. Le calcul se fait sur le poste avec les vraies valeurs ; tu ne reçois que le résultat, libellés voilés. Sans « calculs », renvoie les lignes filtrées. Dans une colonne de noms (jetons), on ne filtre que par jeton.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        chemin: { type: 'string' },
+        feuille: { type: 'string', description: 'Excel : nom de la feuille (obligatoire s’il y en a plusieurs).' },
+        filtres: {
+          type: 'array',
+          description: 'Toutes les conditions doivent être vraies.',
+          items: {
+            type: 'object',
+            properties: {
+              colonne: { type: 'string', description: 'En-tête ou lettre de colonne (A, B…).' },
+              op: { type: 'string', enum: ['=', '!=', 'contient', '>', '>=', '<', '<=', 'vide', 'non_vide'] },
+              valeur: { type: ['string', 'number'], description: 'Valeur, ou un jeton comme [PERSONNE_12].' },
+            },
+            required: ['colonne', 'op'],
+          },
+        },
+        grouper_par: { type: 'array', items: { type: 'string' }, description: 'Colonnes de regroupement.' },
+        calculs: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              op: { type: 'string', enum: ['somme', 'nombre', 'moyenne', 'min', 'max'] },
+              colonne: { type: 'string', description: 'Sauf pour « nombre » de lignes.' },
+            },
+            required: ['op'],
+          },
+        },
+        colonnes: { type: 'array', items: { type: 'string' }, description: 'Sans calcul : colonnes à afficher.' },
+        ligne_entete: { type: 'number', description: 'Ligne d’en-tête dans la feuille, si la détection se trompe.' },
+        limite: { type: 'number', description: 'Lignes ou groupes renvoyés (100 par défaut, 500 au plus).' },
+      },
+      required: ['chemin'],
+    },
+  },
+  {
+    name: 'copier',
+    description:
+      "Produit des copies voilées d'un fichier ou d'un dossier, dans un autre dossier : Excel (.xlsx, .xlsm) et CSV gardent leur format (feuilles, nombres, dates, formules, mise en forme ; seules les cellules sensibles changent), PDF et Word deviennent des .md voilés, les noms de fichiers sont voilés aussi. Les originaux ne sont jamais modifiés. À utiliser pour remplacer des documents par des versions sans renseignements personnels (dépôt git, partage). Renvoie un rapport (noms voilés seulement).",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        chemin: { type: 'string', description: 'Fichier ou dossier source.' },
+        vers: { type: 'string', description: 'Dossier de sortie (différent du dossier source). Par défaut : <source>-voile.' },
+        substituts: { type: 'boolean', description: 'Valeurs fictives de même format au lieu des jetons (pour tester un analyseur).' },
+      },
+      required: ['chemin'],
+    },
+  },
+  {
+    name: 'ecrire',
+    description:
+      'Écrit un fichier texte (.txt, .md, .csv, .html, .json…) en remplaçant les jetons comme [NAS_1] par les vraies valeurs. Les vraies valeurs ne te sont jamais montrées.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        chemin: { type: 'string', description: 'Chemin du fichier à créer ou remplacer.' },
+        contenu: { type: 'string', description: 'Contenu avec les jetons voile.' },
+      },
+      required: ['chemin', 'contenu'],
+    },
+  },
+];
+
+type Message = { jsonrpc?: string; id?: number | string | null; method?: string; params?: Record<string, unknown> };
+type Resultat = { content: { type: 'text'; text: string }[]; isError?: boolean };
+
+const texte = (t: string, isError = false): Resultat => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError } : {}) });
+const JETON = /\[[A-Z][A-Z0-9_]*_\d+\]/g;
+
+export interface OptionsServeur {
+  coffre?: string;
+  version: string;
+  /** Faux : pas de modèle (niveau 1). Par défaut : selon la configuration. */
+  modele?: boolean;
+}
+
+interface Lecture {
+  /** Texte d'origine normalisé (reste sur le poste ; sert aux calculs de l'outil tableau). */
+  source: string;
+  texte: string;
+  nbEntites: number;
+  pagesOcr: number[];
+  rangees?: (number | undefined)[];
+  avertissement?: string;
+}
+
+/**
+ * Un même fichier relu par morceaux n'est analysé qu'une fois (modèle, OCR) : on garde le résultat
+ * tant que le fichier ne change pas et que ses jetons sont encore dans le coffre.
+ */
+const cache = new Map<string, { cle: string; lecture: Lecture }>();
+/** Lectures en cours : deux demandes simultanées sur le même fichier partagent le même calcul. */
+const enCours = new Map<string, Promise<Lecture>>();
+
+/**
+ * Verrou du coffre : l'attribution des jetons passe une lecture à la fois, sinon deux lectures
+ * simultanées donneraient le même numéro à deux personnes. Le reste (extraction, OCR, modèle) est parallèle.
+ */
+let fileCoffre: Promise<unknown> = Promise.resolve();
+function avecCoffre<T>(travail: () => T): Promise<T> {
+  const suite = fileCoffre.then(travail);
+  fileCoffre = suite.catch(() => {});
+  return suite;
+}
+
+async function lireVoile(chemin: string, cheminC: string, options: OptionsServeur): Promise<Lecture> {
+  const infos = statSync(chemin);
+  const cle = `${infos.size}:${infos.mtimeMs}`;
+  const enCache = cache.get(chemin);
+  if (enCache?.cle === cle) {
+    const coffre = lireCoffre(cheminC) ?? new Coffre();
+    if ((enCache.lecture.texte.match(JETON) ?? []).every((j) => coffre.valeur(j) !== undefined)) return enCache.lecture;
+  }
+  const deja = enCours.get(chemin);
+  if (deja) return deja;
+
+  const travail = (async () => {
+    const doc = await extraireDocument(chemin);
+    const a = await analyser(doc.texte, options.modele ?? modeleActif());
+    const r = await avecCoffre(() => {
+      const coffre = lireCoffre(cheminC) ?? new Coffre();
+      const resultat = pose(a.source, { coffre, supplementaires: a.supplementaires, jamais: lireJamais() });
+      ecrireCoffre(cheminC, resultat.coffre);
+      return resultat;
+    });
+    const lecture: Lecture = {
+      source: a.source,
+      texte: r.texte,
+      nbEntites: r.entites.length,
+      pagesOcr: doc.pagesOcr,
+      ...(doc.rangees ? { rangees: doc.rangees } : {}),
+      ...(a.avertissement ? { avertissement: a.avertissement } : {}),
+    };
+    cache.set(chemin, { cle, lecture });
+    return lecture;
+  })();
+  enCours.set(chemin, travail);
+  try {
+    return await travail;
+  } finally {
+    enCours.delete(chemin);
+  }
+}
+
+async function appelerOutil(nom: string, args: Record<string, unknown>, options: OptionsServeur): Promise<Resultat> {
+  const cheminC = cheminCoffre(options.coffre);
+  const brut = typeof args['chemin'] === 'string' ? args['chemin'] : undefined;
+  const chemin = brut === undefined ? undefined : nom === 'ecrire' ? resoudreDestination(brut) : resoudreChemin(brut);
+  if (!chemin) return texte('Paramètre « chemin » manquant.', true);
+
+  if (nom === 'lire') {
+    const r = await lireVoile(chemin, cheminC, options);
+    const morceau = extraire(r.texte, {
+      ...(typeof args['feuille'] === 'string' ? { feuille: args['feuille'] } : {}),
+      ...(typeof args['ligne_debut'] === 'number' ? { ligneDebut: args['ligne_debut'] } : {}),
+      ...(typeof args['ligne_fin'] === 'number' ? { ligneFin: args['ligne_fin'] } : {}),
+      ...(typeof args['pages'] === 'string' || typeof args['pages'] === 'number' ? { pages: String(args['pages']) } : {}),
+      ...(args['coordonnees'] === true ? { coordonnees: true } : {}),
+      ...(args['inclure_vides'] === true ? { inclureVides: true } : {}),
+      ...(r.rangees ? { rangees: r.rangees } : {}),
+    });
+    if (morceau.erreur) return texte(`voile : ${morceau.erreur}`, true);
+    const entete = [
+      r.nbEntites > 0
+        ? `[voile] ${r.nbEntites} renseignement(s) remplacé(s) par des jetons dans le document. Garde les jetons tels quels ; utilise l'outil ecrire de voile pour produire un fichier avec les vraies valeurs.`
+        : '[voile] Aucun renseignement personnel détecté.',
+      ...(r.pagesOcr.length > 0 ? [`[voile] Page(s) ${r.pagesOcr.join(', ')} lue(s) par OCR : vérifie les chiffres, l'OCR peut se tromper.`] : []),
+      ...(r.avertissement ? [`[voile] Attention : ${r.avertissement}. Des noms peuvent rester visibles.`] : []),
+      ...morceau.notes.map((n) => `[voile] ${n}`),
+    ].join('\n');
+    return texte(`${entete}\n\n${morceau.texte}`);
+  }
+
+  if (nom === 'tableau') {
+    const r = await lireVoile(chemin, cheminC, options);
+    const liste = <T,>(v: unknown) => (Array.isArray(v) ? (v as T[]) : undefined);
+    const resultat = interrogerTableau(r.source, r.texte, lireCoffre(cheminC) ?? new Coffre(), {
+      ...(typeof args['feuille'] === 'string' ? { feuille: args['feuille'] } : {}),
+      ...(liste(args['filtres']) ? { filtres: liste(args['filtres'])! } : {}),
+      ...(liste(args['grouper_par']) ? { grouperPar: liste<string>(args['grouper_par'])! } : {}),
+      ...(liste(args['calculs']) ? { calculs: liste(args['calculs'])! } : {}),
+      ...(liste(args['colonnes']) ? { colonnes: liste<string>(args['colonnes'])! } : {}),
+      ...(typeof args['ligne_entete'] === 'number' ? { ligneEntete: args['ligne_entete'] } : {}),
+      ...(typeof args['limite'] === 'number' ? { limite: args['limite'] } : {}),
+    });
+    return resultat.erreur ? texte(`voile : ${resultat.erreur}`, true) : texte(resultat.texte);
+  }
+
+  if (nom === 'copier') {
+    const { copier } = await import('./copie.ts');
+    const vers = typeof args['vers'] === 'string' ? resoudreDestination(args['vers']) : `${chemin.replace(/[\\/]+$/, '')}-voile`;
+    // Toute la copie passe sous le verrou du coffre : elle attribue beaucoup de jetons.
+    const rapports = await avecCoffre(async () => {
+      const coffre = lireCoffre(cheminC) ?? new Coffre();
+      return copier(chemin, {
+        vers,
+        coffre,
+        substituts: args['substituts'] === true,
+        modele: options.modele ?? modeleActif(),
+        jamais: lireJamais(),
+        apresFichier: () => ecrireCoffre(cheminC, coffre),
+      });
+    });
+    const lignes = rapports.map((r) => {
+      const types = Object.entries(r.parType).map(([t, n]) => `${n} ${t}`).join(', ');
+      const etat = r.statut === 'copie' ? `copié${types ? ` (${types})` : ' (rien à voiler)'}` : r.statut === 'ignore' ? 'ignoré' : 'REFUSÉ';
+      return `${r.nom} : ${etat}${r.notes.length ? ` — ${r.notes.join(' ; ')}` : ''}`;
+    });
+    const refuses = rapports.filter((r) => r.statut === 'refuse').length;
+    return texte(
+      `[voile] Copies voilées dans ${vers}\n${lignes.join('\n')}\n\n` +
+        `${rapports.filter((r) => r.statut === 'copie').length} copié(s), ${rapports.filter((r) => r.statut === 'ignore').length} ignoré(s), ${refuses} refusé(s). ` +
+        "Les originaux n'ont pas été modifiés. Rappelle à l'utilisateur de relire les copies avant de les commiter, et que les originaux déjà commités restent dans l'historique git.",
+      refuses > 0 && refuses === rapports.length,
+    );
+  }
+
+  if (nom === 'ecrire') {
+    if (typeof args['contenu'] !== 'string') return texte('Paramètre « contenu » manquant.', true);
+    if (DOCUMENTS.has(extname(chemin).toLowerCase())) {
+      return texte('ecrire produit des fichiers texte seulement (.txt, .md, .csv, .html, .json…), pas de PDF, Word ou Excel.', true);
+    }
+    const coffre = lireCoffre(cheminC) ?? new Coffre();
+    const jetons = args['contenu'].match(JETON) ?? [];
+    const inconnus = jetons.filter((j) => coffre.valeur(j) === undefined).length;
+    mkdirSync(dirname(chemin), { recursive: true });
+    writeFileSync(chemin, leve(args['contenu'], coffre));
+    const suite = inconnus > 0 ? ` ${inconnus} jeton(s) inconnu(s) laissé(s) tels quels.` : '';
+    return texte(`Fichier écrit : ${chemin} (${jetons.length - inconnus} jeton(s) remplacé(s) par les vraies valeurs).${suite}`);
+  }
+
+  return texte(`Outil inconnu : ${nom}`, true);
+}
+
+/** Traite un message JSON-RPC du protocole MCP. Renvoie la réponse, ou undefined pour une notification. */
+export async function traiterMessage(msg: Message, options: OptionsServeur): Promise<object | undefined> {
+  const repondre = (result: unknown) => ({ jsonrpc: '2.0', id: msg.id, result });
+  const echouer = (code: number, message: string) => ({ jsonrpc: '2.0', id: msg.id, error: { code, message } });
+  if (msg.id === undefined || msg.id === null) return undefined; // notification
+
+  switch (msg.method) {
+    case 'initialize':
+      return repondre({
+        protocolVersion: typeof msg.params?.['protocolVersion'] === 'string' ? msg.params['protocolVersion'] : '2025-06-18',
+        capabilities: { tools: {} },
+        serverInfo: { name: 'voile', version: options.version },
+        instructions: INSTRUCTIONS,
+      });
+    case 'ping':
+      return repondre({});
+    case 'tools/list':
+      return repondre({ tools: OUTILS });
+    case 'tools/call': {
+      const nom = String(msg.params?.['name'] ?? '');
+      const args = (msg.params?.['arguments'] ?? {}) as Record<string, unknown>;
+      try {
+        return repondre(await appelerOutil(nom, args, options));
+      } catch (err) {
+        return repondre(texte(`voile : ${err instanceof Error ? err.message : String(err)}`, true));
+      }
+    }
+    default:
+      return echouer(-32601, `Méthode inconnue : ${msg.method}`);
+  }
+}
+
+/** Serveur MCP sur l'entrée et la sortie standard (un message JSON par ligne). */
+export function lancerServeurMcp(options: OptionsServeur): Promise<void> {
+  // La sortie standard appartient au protocole : tout message de bibliothèque va sur la sortie d'erreur.
+  console.log = console.error;
+  console.info = console.error;
+  const lignes = createInterface({ input: process.stdin });
+  // Chaque demande est traitée dès son arrivée : quatre lectures lancées ensemble avancent ensemble.
+  const enVol = new Set<Promise<void>>();
+  lignes.on('line', (ligne) => {
+    if (ligne.trim() === '') return;
+    const tache = (async () => {
+      let msg: Message;
+      try {
+        msg = JSON.parse(ligne) as Message;
+      } catch {
+        process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'JSON illisible' } }) + '\n');
+        return;
+      }
+      const reponse = await traiterMessage(msg, options);
+      if (reponse) process.stdout.write(JSON.stringify(reponse) + '\n');
+    })();
+    enVol.add(tache);
+    void tache.finally(() => enVol.delete(tache));
+  });
+  return new Promise((fin) => lignes.on('close', () => void Promise.allSettled([...enVol]).then(() => fin())));
+}

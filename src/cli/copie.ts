@@ -1,0 +1,253 @@
+// « voile copie » : des copies voilées d'un dossier de documents, à garder dans un dépôt de développement.
+// Excel et CSV gardent leur format (seules les cellules sensibles changent) ; PDF et Word deviennent du Markdown.
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { normaliser, pose } from '../core/index.ts';
+import type { Coffre, Entite } from '../core/index.ts';
+import { analyser } from './analyse.ts';
+import { DOCUMENTS, estBinaire, extraireDocument } from './extraire.ts';
+import { lettreColonne } from './lecture.ts';
+import { appliquerSubstituts, substitut } from './substituts.ts';
+
+const EXCEL = new Set(['.xlsx', '.xlsm', '.xltx', '.xltm']);
+
+export interface OptionsCopie {
+  /** Dossier de sortie (créé au besoin ; jamais le dossier source). */
+  vers: string;
+  coffre: Coffre;
+  substituts: boolean;
+  modele: boolean;
+  jamais: readonly string[];
+  /** Appelé après chaque fichier (pour enregistrer le coffre au fur et à mesure). */
+  apresFichier?: () => void;
+}
+
+export interface RapportFichier {
+  /** Chemin d'origine (relatif) : peut contenir un nom, ne jamais le montrer à une IA. */
+  source: string;
+  /** Chemin voilé (relatif), même pour un fichier ignoré ou refusé : c'est lui qu'on affiche. */
+  nom: string;
+  cible?: string;
+  statut: 'copie' | 'ignore' | 'refuse';
+  parType: Record<string, number>;
+  notes: string[];
+}
+
+interface Voile {
+  source: string;
+  masque: string;
+  entites: Entite[];
+  avertissement?: string;
+}
+
+/** Liste les fichiers d'un dossier (sans .git ni dossiers cachés, ni le dossier de sortie). */
+function lister(racine: string, exclure: string): string[] {
+  const res: string[] = [];
+  const parcourir = (dossier: string) => {
+    for (const nom of readdirSync(dossier).sort()) {
+      if (nom.startsWith('.')) continue;
+      const chemin = join(dossier, nom);
+      if (resolve(chemin) === exclure) continue;
+      if (statSync(chemin).isDirectory()) parcourir(chemin);
+      else res.push(chemin);
+    }
+  };
+  parcourir(racine);
+  return res;
+}
+
+const echapperXml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const lireXml = (t: string) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+const echapperRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Une expression qui trouve d'un coup toutes les valeurs données, en mots entiers. */
+function motif(valeurs: Iterable<string>, drapeaux = 'gu'): RegExp | undefined {
+  const liste = [...new Set(valeurs)].filter((v) => v.length >= 3 && /\p{L}|\d{3}/u.test(v)).sort((a, b) => b.length - a.length);
+  if (liste.length === 0) return undefined;
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${liste.map(echapperRe).join('|')})(?![\\p{L}\\p{N}])`, drapeaux);
+}
+
+/** Valeur d'origine → remplacement (jeton ou substitut), pour chaque entité masquée. */
+function remplacements(v: Voile, o: OptionsCopie): Map<string, string> {
+  const res = new Map<string, string>();
+  const parJeton = new Map(o.coffre.entrees().map((x) => [x.jeton, x]));
+  for (const e of v.entites) {
+    const jeton = o.coffre.jetonPour(e.type, e.valeur, e.canonique, e.fiable);
+    const entree = parJeton.get(jeton);
+    res.set(e.valeur, o.substituts && entree ? substitut(entree) : jeton);
+  }
+  return res;
+}
+
+/** Remplace les valeurs sensibles dans les textes et les attributs d'une partie XML. */
+function nettoyerXml(xml: string, re: RegExp | undefined, table: Map<string, string>): string {
+  if (!re) return xml;
+  const remplacer = (brut: string) => echapperXml(lireXml(brut).replace(re, (m) => table.get(m) ?? m));
+  return xml.replace(/>([^<]+)</g, (_, t: string) => `>${remplacer(t)}<`).replace(/="([^"]*)"/g, (_, t: string) => `="${remplacer(t)}"`);
+}
+
+/**
+ * Excel : on modifie le fichier de l'intérieur. Cellules sensibles → texte voilé (style gardé) ;
+ * textes partagés devenus inutiles → vidés ; commentaires, caches de tableaux croisés, noms de feuilles →
+ * mêmes remplacements ; auteur du fichier → effacé. Puis un filet de sécurité cherche chaque valeur
+ * remplacée dans toutes les parties : s'il en reste une, la copie est refusée.
+ */
+async function copierExcel(chemin: string, o: OptionsCopie, voiler: (t: string) => Promise<Voile>): Promise<{ octets: Uint8Array; v: Voile }> {
+  const doc = await extraireDocument(chemin);
+  const v = await voiler(doc.texte);
+  const src = v.source.split('\n');
+  const msk = v.masque.split('\n');
+  if (src.length !== msk.length) throw new Error('alignement des lignes impossible');
+
+  // Cellules à remplacer, par feuille (dans l'ordre du classeur).
+  const parFeuille: Map<string, string>[] = [];
+  src.forEach((ligne, i) => {
+    if (/^## Feuille : /.test(ligne)) {
+      parFeuille.push(new Map());
+      return;
+    }
+    const r = doc.rangees?.[i];
+    if (r === undefined || parFeuille.length === 0) return;
+    const a = ligne.split('\t');
+    const b = msk[i]!.split('\t');
+    if (a.length !== b.length) throw new Error(`ligne ${r} : un remplacement traverse deux cellules`);
+    a.forEach((x, j) => {
+      if (x !== b[j]) parFeuille.at(-1)!.set(`${lettreColonne(j)}${r}`, b[j]!);
+    });
+  });
+
+  const table = remplacements(v, o);
+  const re = motif(table.keys());
+  const parties = unzipSync(new Uint8Array(readFileSync(chemin)));
+  const texte = (nom: string) => (parties[nom] ? strFromU8(parties[nom]!) : undefined);
+  const ecrire = (nom: string, contenu: string) => (parties[nom] = strToU8(contenu));
+
+  // Feuilles du classeur, dans l'ordre, et leur fichier XML.
+  const classeur = texte('xl/workbook.xml') ?? '';
+  const liens = texte('xl/_rels/workbook.xml.rels') ?? '';
+  const cibles = new Map([...liens.matchAll(/<Relationship\b[^>]*\bId="([^"]+)"[^>]*\bTarget="([^"]+)"/g)].map((m) => [m[1]!, m[2]!]));
+  const feuilles = [...classeur.matchAll(/<sheet\b[^>]*\br:id="([^"]+)"/g)].map((m) => {
+    const cible = cibles.get(m[1]!) ?? '';
+    return cible.startsWith('/') ? cible.slice(1) : `xl/${cible}`;
+  });
+
+  feuilles.forEach((nom, k) => {
+    const cellules = parFeuille[k];
+    const xml = texte(nom);
+    if (!xml || !cellules || cellules.size === 0) return;
+    if (/<c\b(?![^>]*\br=)/.test(xml)) throw new Error(`feuille ${k + 1} : cellules sans adresse, copie impossible`);
+    ecrire(
+      nom,
+      xml.replace(/<c\b([^>]*?)\br="([A-Z]+\d+)"([^>]*?)(\/>|>[\s\S]*?<\/c>)/g, (tout, avant: string, ref: string, apres: string) => {
+        const valeur = cellules.get(ref);
+        if (valeur === undefined) return tout;
+        const attributs = `${avant} r="${ref}"${apres}`.replace(/\s+t="[^"]*"/, '').replace(/\s+/g, ' ').trimEnd();
+        return `<c${attributs} t="inlineStr"><is><t xml:space="preserve">${echapperXml(valeur)}</t></is></c>`;
+      }),
+    );
+  });
+
+  // Textes partagés qui ne servent plus à aucune cellule : vidés (ils contenaient les vraies valeurs).
+  const partages = texte('xl/sharedStrings.xml');
+  if (partages) {
+    const utilises = new Set<number>();
+    for (const nom of feuilles) {
+      for (const m of (texte(nom) ?? '').matchAll(/<c\b[^>]*\bt="s"[^>]*>[\s\S]*?<v>(\d+)<\/v>/g)) utilises.add(Number(m[1]));
+    }
+    let i = 0;
+    ecrire('xl/sharedStrings.xml', partages.replace(/<si>[\s\S]*?<\/si>|<si\/>/g, (si) => (utilises.has(i++) ? si : '<si><t></t></si>')));
+  }
+
+  // Auteur et dernier enregistrement : effacés.
+  const proprietes = texte('docProps/core.xml');
+  if (proprietes) ecrire('docProps/core.xml', proprietes.replace(/(<dc:creator>|<cp:lastModifiedBy>)[^<]*(<\/)/g, '$1$2'));
+
+  // Toutes les autres parties XML (commentaires, caches, noms de feuilles…) : mêmes remplacements.
+  for (const nom of Object.keys(parties)) {
+    if (/\.(xml|rels|vml)$/i.test(nom)) ecrire(nom, nettoyerXml(texte(nom)!, re, table));
+  }
+
+  // Filet de sécurité : une valeur remplacée qui traînerait encore quelque part (sauf là où voile l'a laissée visible).
+  const visibles = new Set<string>();
+  if (re) for (const m of v.masque.matchAll(new RegExp(re.source, 'gu'))) visibles.add(m[0]);
+  const filet = motif([...table.keys()].filter((x) => !visibles.has(x)), 'u');
+  if (filet) {
+    const fautives = Object.keys(parties).filter((nom) => /\.(xml|rels|vml|txt)$/i.test(nom) && filet.test(lireXml(texte(nom)!)));
+    if (fautives.length > 0) throw new Error(`des valeurs remplacées restent dans ${fautives.join(', ')} : copie refusée`);
+  }
+  return { octets: zipSync(parties as Record<string, Uint8Array>), v };
+}
+
+/** Compte les remplacements par type. */
+const compter = (entites: Entite[]) => entites.reduce<Record<string, number>>((acc, e) => ((acc[e.type] = (acc[e.type] ?? 0) + 1), acc), {});
+
+/** Voile un fichier ou un dossier entier vers `o.vers`. */
+export async function copier(source: string, o: OptionsCopie): Promise<RapportFichier[]> {
+  const racine = resolve(source);
+  const vers = resolve(o.vers);
+  const estDossier = statSync(racine).isDirectory();
+  const base = estDossier ? racine : dirname(racine);
+  if (vers === base || (estDossier && racine.startsWith(vers + sep)) || vers === racine) {
+    throw new Error('le dossier de sortie doit être différent du dossier source (les originaux ne sont jamais modifiés)');
+  }
+  const fichiers = estDossier ? lister(racine, vers) : [racine];
+
+  const voiler = async (texte: string): Promise<Voile> => {
+    const a = await analyser(texte, o.modele);
+    const r = pose(a.source, { coffre: o.coffre, supplementaires: a.supplementaires, jamais: o.jamais });
+    const masque = o.substituts ? appliquerSubstituts(r.texte, o.coffre) : r.texte;
+    return { source: a.source, masque, entites: r.entites, ...(a.avertissement ? { avertissement: a.avertissement } : {}) };
+  };
+  /** Un nom de fichier peut contenir un nom : « Paie Julie Tremblay.xlsx ». Dossiers compris. */
+  const nomVoile = (chemin: string) =>
+    relative(base, chemin)
+      .split(sep)
+      .map((morceau) => {
+        const ext = extname(morceau);
+        const r = pose(normaliser(morceau.slice(0, morceau.length - ext.length)), { coffre: o.coffre, jamais: o.jamais }).texte;
+        return (o.substituts ? appliquerSubstituts(r, o.coffre) : r) + ext;
+      })
+      .join(sep);
+
+  const rapports: RapportFichier[] = [];
+  for (const chemin of fichiers) {
+    const ext = extname(chemin).toLowerCase();
+    const rapport: RapportFichier = { source: relative(base, chemin) || basename(chemin), nom: nomVoile(chemin), statut: 'copie', parType: {}, notes: [] };
+    rapports.push(rapport);
+    try {
+      let sortie: Uint8Array | string;
+      let cible = nomVoile(chemin);
+      let v: Voile;
+      if (EXCEL.has(ext)) {
+        ({ octets: sortie, v } = await copierExcel(chemin, o, voiler));
+      } else if (DOCUMENTS.has(ext)) {
+        const doc = await extraireDocument(chemin);
+        v = await voiler(doc.texte);
+        if (doc.pagesOcr.length > 0) rapport.notes.push(`pages lues par OCR : ${doc.pagesOcr.join(', ')}`);
+        cible += '.md';
+        sortie = `<!-- Copie voilée par voile ; les jetons comme [PERSONNE_1] remplacent les renseignements personnels. -->\n\n${v.masque}\n`;
+      } else if (!estBinaire(readFileSync(chemin))) {
+        v = await voiler((await extraireDocument(chemin)).texte);
+        sortie = v.masque;
+      } else {
+        rapport.statut = 'ignore';
+        rapport.notes.push('format non pris en charge (image, binaire) : non copié');
+        continue;
+      }
+      if (v.avertissement) rapport.notes.push(v.avertissement);
+      rapport.parType = compter(v.entites);
+      rapport.cible = cible;
+      const destination = join(vers, cible);
+      mkdirSync(dirname(destination), { recursive: true });
+      writeFileSync(destination, sortie);
+    } catch (err) {
+      rapport.statut = 'refuse';
+      rapport.notes.push(err instanceof Error ? err.message.split('\n')[0]! : String(err));
+    } finally {
+      o.apresFichier?.();
+    }
+  }
+  return rapports;
+}
+

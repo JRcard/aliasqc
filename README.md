@@ -1,0 +1,268 @@
+# voile
+
+**L'IA voit le texte, pas les personnes.**
+
+`voile` remplace les renseignements personnels par des jetons avant d'envoyer un texte à une IA, puis remet les vraies valeurs dans la réponse. La correspondance reste sur votre poste.
+
+```
+Son NAS est le 046 454 286, courriel julie@exemple.ca.
+        ↓ voile pose
+Son NAS est le [NAS_1], courriel [COURRIEL_1].
+        ↓ (l'IA travaille)
+        ↓ voile leve
+Son NAS est le 046 454 286, courriel julie@exemple.ca.
+```
+
+Pensé pour le Québec : noms de personnes et d'entreprises, adresses, matricules, NAS, carte RAMQ, codes postaux canadiens, textes en français. Fonctionne sous Linux, Windows et macOS, sur un poste ordinaire (pas de carte graphique). Le moteur n'a aucune dépendance ; la lecture des documents utilise `unpdf`, `mammoth` et `read-excel-file`, et la détection des noms par modèle `@huggingface/transformers`.
+
+## Installation
+
+Il faut Git et Node.js 22.18 ou plus récent. voile s'installe sur votre poste à partir de ce dépôt.
+
+Avec Claude Code : clonez le dépôt, ouvrez le dossier dans Claude Code et demandez « installe voile ». Claude suit les étapes ci-dessous.
+
+À la main :
+
+```
+git clone <adresse de ce dépôt>
+cd voile
+npm install
+npm run build
+npm install -g .
+```
+
+La commande `voile` est maintenant disponible partout. Elle pointe vers ce dossier : gardez-le à sa place.
+
+Pour que Claude Code lise vos documents à travers voile, lancez ensuite cette commande, puis redémarrez Claude Code (voir [Avec Claude Code](#avec-claude-code)) :
+
+```
+voile installer
+```
+
+Mettre à jour :
+
+```
+git pull
+npm install
+npm run build
+```
+
+## Utilisation
+
+Lister ce qui serait voilé (les valeurs ne sont jamais affichées en entier) :
+
+```
+voile scan courriel.txt
+```
+
+Masquer un texte avant de le coller dans une IA :
+
+```
+voile pose courriel.txt > masque.txt
+```
+
+Remettre les vraies valeurs dans la réponse de l'IA :
+
+```
+voile leve reponse.txt
+```
+
+Supprimer le coffre quand vous avez fini :
+
+```
+voile oublie
+```
+
+Sans fichier, `voile` lit l'entrée standard, ce qui permet de l'enchaîner avec d'autres commandes :
+
+```
+cat courriel.txt | voile pose | voile leve
+```
+
+`voile scan` sort avec le code 1 s'il trouve quelque chose, ce qui permet de l'utiliser dans un script, un hook ou la CI. Ajoutez `--json` pour une sortie lisible par une machine. Chaque ligne indique aussi la source de la détection (`colonne`, `civilite`, `prenom-nom`, `modele`, `propagation`…) et si la valeur sera reconnue dans les documents suivants : c'est la façon de comprendre un faux positif sans voir la valeur. `voile coffre liste` donne la même source pour chaque entrée du coffre.
+
+## Avec Claude Code
+
+Claude lit vos documents à travers voile, sans que vous ayez rien à faire :
+
+```
+voile installer
+```
+
+Redémarrez ensuite Claude Code. L'installation ajoute :
+
+- **Un outil MCP `voile`** avec trois actions :
+  - `lire` : ouvre un fichier (PDF, y compris scanné, Word `.docx` `.docm`, Excel `.xlsx` `.xlsm`, CSV, texte) et ne donne à Claude que la version voilée. Les gros fichiers se lisent par morceaux : options `feuille`, `pages` (PDF, « 10-20 »), `ligne_debut`, `ligne_fin`. Une réponse trop longue est coupée avec l'indication de la suite. Les lignes Excel vides ou à zéro sont omises (option `inclure_vides`), et l'option `coordonnees` affiche le numéro de ligne Excel et la lettre des colonnes, pour citer une cellule. La détection se fait toujours sur le document entier : les jetons restent les mêmes d'un morceau à l'autre ;
+  - `tableau` : calcule sur un tableau sans le lire en entier (filtres, sommes, comptes, moyennes, min, max, regroupements). Le calcul se fait sur votre poste avec les vraies valeurs ; Claude ne reçoit que le résultat, libellés voilés. Dans une colonne de noms, on ne filtre que par jeton (`= [PERSONNE_12]`) : impossible de deviner un nom en essayant des filtres ;
+  - `ecrire` : écrit un fichier texte en remettant les vraies valeurs sur votre poste. Claude ne les voit jamais.
+- **La permission** d'utiliser `lire` sans confirmation (la version voilée ne montre rien de sensible). `ecrire` demande toujours votre accord.
+
+Claude passe par `voile` parce que l'outil le lui demande, mais rien ne l'y oblige. Pour l'y obliger, ajoutez `--avec-hook` :
+
+```
+voile installer --avec-hook
+```
+
+Le hook surveille la lecture de fichiers : quand Claude veut lire un PDF, un Word, un Excel ou un fichier texte qui contient des renseignements personnels, la lecture directe est refusée et Claude est redirigé vers `voile`. Votre code et les fichiers propres se lisent normalement. Le hook peut se tromper : un simple nom ou un code postal dans un script suffit à le bloquer. Relancez `voile installer` sans l'option pour le retirer.
+
+Vos propres messages ne sont pas touchés. Dans le chat, Claude parle avec des jetons (`[COURRIEL_1]`) ; les fichiers qu'il produit avec `ecrire` contiennent les vraies valeurs.
+
+Le serveur MCP est enregistré avec `claude mcp add --scope user`. La permission (et le hook, s'il est demandé) va dans `~/.claude/settings.json`, à côté de vos réglages existants (une copie est gardée dans `settings.json.voile.bak`).
+
+Pour tout retirer :
+
+```
+voile desinstaller
+```
+
+Options : `--reglages chemin` pour un autre `settings.json`, `--commande "…"` si `voile` n'est pas dans le `PATH`, `--sans-mcp` pour ne pas toucher au serveur MCP.
+
+Limites : Claude pourrait encore lire un fichier par une commande shell (`cat`, script Python). Ajoutez des règles `deny` dans les permissions de Claude Code pour les dossiers sensibles.
+
+## Copies voilées (pour un dépôt git)
+
+Pour garder une trace des documents source d'un développement sans garder les originaux :
+
+```
+voile copie documents/ --vers documents-voiles/ --coffre ~/.voile/projets/mon-projet.json
+```
+
+- **Excel (.xlsx, .xlsm) et CSV gardent leur format** : seules les cellules sensibles changent. Feuilles, nombres, dates, formules, mise en forme et cellules fusionnées restent intacts. Les autres endroits où un classeur cache des valeurs sont nettoyés aussi : textes partagés, commentaires et leur auteur, caches de tableaux croisés, auteur du fichier.
+- **PDF et Word deviennent des `.md` voilés** (OCR compris pour un scan). Les images et les autres fichiers binaires ne sont pas copiés.
+- **Les noms de fichiers et de dossiers sont voilés** aussi : `Paie Julie Tremblay.xlsx` devient `Paie [PERSONNE_1].xlsx`.
+- **Filet de sécurité** : après le nettoyage, voile cherche chaque valeur remplacée dans toutes les parties du fichier produit. S'il en reste une, la copie de ce fichier est refusée.
+- Les originaux ne sont jamais modifiés, et le dossier de sortie ne peut pas être le dossier source. Un CSV en Windows-1252 (export d'Excel sous Windows) est lu correctement et copié en UTF-8.
+- `--substituts` remplace les jetons par des valeurs fictives de même format, utiles pour tester un analyseur : un nom fictif, un NAS fictif valide (commence par 0, jamais attribué), un matricule de même forme (`XQZ001`), un téléphone en 555-01xx, `H0H 0H0`, `personne3@exemple.com`.
+
+Précautions : une copie voilée reste un renseignement personnel au sens de la Loi 25 tant qu'on peut la relier aux personnes (avec le coffre, ou par recoupement). Gardez le dépôt privé et **le coffre hors du dépôt**. Relisez les copies avant de commiter : un nom raté par la détection resterait dans l'historique git.
+
+## Le coffre
+
+Le coffre contient la table jeton ↔ vraie valeur. **Il contient donc les vraies données** : ne le partagez pas et ne le versionnez pas.
+
+Emplacement par défaut :
+
+```
+~/.voile/coffre.json
+```
+
+Changez-le avec `--coffre chemin` ou la variable `VOILE_COFFRE`. Plusieurs `voile pose` de suite complètent le même coffre : une même valeur garde le même jeton d'un message à l'autre.
+
+Seules les valeurs **fiables** sont reconnues dans les documents suivants : un nom de deux mots ou plus, un nom après une civilité ou dans une colonne Nom ou Employé, une entreprise, un matricule. Un mot isolé (un prénom seul, un mot douteux du modèle) n'est masqué qu'à l'endroit où il a été trouvé : une erreur ne se répète pas dans tous les fichiers.
+
+Voir le coffre (aperçus seulement, jamais les vraies valeurs) :
+
+```
+voile coffre liste
+```
+
+Retirer une entrée mal détectée, et ne plus jamais la masquer :
+
+```
+voile coffre retirer "Date" --jamais
+```
+
+Les mots à ne jamais masquer comme nom ou entreprise sont dans `~/.voile/jamais.txt`, un par ligne, en plus de la liste intégrée : en-têtes de colonnes, termes de paie et de dépenses, métiers de la construction (français et anglais), les 1 330 municipalités, MRC et régions du Québec. Une ligne avec des espaces ou des virgules est une expression laissée telle quelle partout, par exemple le nom et l'adresse de votre propre entreprise :
+
+```
+Vexo-T inc., 3100, boul. R.L Bédard
+```
+
+## Ce qui est détecté
+
+| Type | Exemples | Validation |
+|---|---|---|
+| `NAS` | `046 454 286`, `046-454-286` | Somme de Luhn |
+| `RAMQ` | `TREM 8562 1512` | Mois (+50 pour les femmes) et jour plausibles |
+| `CODE_POSTAL` | `G1R 4P5`, `g1r4p5` | Lettres permises par Postes Canada |
+| `TELEPHONE` | `(418) 555-0142 poste 22`, `+1 418.555.0142` | Plan de numérotation nord-américain |
+| `COURRIEL` | `julie@exemple.ca` | — |
+| `CARTE_CREDIT` | `4111 1111 1111 1111` | Somme de Luhn |
+| `PERSONNE` | `Julie Tremblay`, `GAGNON, Pierre`, `Mme Côté` | Voir ci-dessous |
+| `ORGANISATION` | `Vexo-T inc.`, `TRANSPORT ABC`, `9123-4567 Québec inc.` | Forme juridique, mot d'entreprise en tête (Groupe, Transport, Location…), colonne Client ou Fournisseur, modèle |
+| `ADRESSE` | `1250, rue des Érables, app. 3`, `12-1250 boul. Talbot`, `1234, 3e Rang`, `C.P. 1234` | Numéro civique + type de voie (rue, av., boul., chemin, rang…) ; sans type de voie, « numéro, nom » suivi d'une ville, d'une province ou d'un code postal (`4536, L-F Tremblay, Saguenay`, ville au besoin sur la ligne suivante), ou avec des initiales de voie (`4536, L-F Tremblay`) ; colonnes Adresse, Domicile, No civique. La ville reste visible |
+| `MATRICULE` | `BAR017` | Colonne Matricule, Code employé, # Employé ; puis partout, et les autres codes de même forme |
+
+Un mot-clé explicite rend la détection tolérante, utile surtout après un OCR : après « Tél », « Cell. » ou « Fax », toute suite 3-3-4 est un téléphone (même un central en 1xx, souvent un chiffre mal lu) ; après « NAS » ou « assurance sociale », neuf chiffres sont un NAS même si la somme de contrôle échoue. Dans les pages lues par OCR, le modèle ne masque pas un mot isolé, ni un groupe de mots qui ressemble, à une lettre près, à un métier ou à un mot courant (« Pipefiter Foreman »). Une entreprise ou un nom déjà connu, mal lu à une lettre près par mot (« Groune Vexo-T » pour « Groupe Vexo-T »), reçoit le même jeton.
+
+Les nombres ne sont jamais coupés : un nom ou une entreprise ne commence ni ne finit par un nombre, rien n'est masqué juste après une décimale (`55.4111111111111111` reste un taux), et dix chiffres collés (`4185551234`) ne sont un téléphone qu'avec un indice (« tél. », « cellulaire », colonne Téléphone). Une colonne d'identifiants (« # Fact », « No commande ») ne contient ni téléphone, ni carte, ni NAS ; neuf chiffres ou un code de la forme des matricules ne sont pas masqués après un libellé technique (« Cédule/ Classe/ Épaisseur : », « Facture »).
+
+Ce qui n'est jamais un nom : les mots juste avant une distance (« TR - RIO TINTO 491 KM ») sont un lieu, laissé en clair en entier, et restent en clair ailleurs dans la même colonne (« ENTRE LEVIS ET … »), sauf s'ils appartiennent à une personne sûre (colonne de noms, civilité) ; dans une ligne d'article (quantité et unité « 2.00 UN », pouces « 1 1/2" », libellé bilingue « VERIN PLAT / FLAT BODY JACK » en majuscules, « Longueur : », « Matériel : »), un nom deviné par le dictionnaire ou le modèle est ignoré. En majuscules, « prénom + mot » (« JACK PLAT ») est masqué sur place mais pas propagé, sauf la forme « NOM, Prénom ». Un texte déjà voilé (jetons, en-tête des copies) n'est jamais re-voilé.
+
+Dans un tableau, **la ligne d'en-tête n'est jamais masquée**, et voile se fie à la colonne : une colonne Nom, Employé, Matricule, Client, Fournisseur ou Adresse est masquée en entier ; dans les autres (métiers, descriptions, notes), seules les détections sûres comptent (prénom suivi d'un nom, civilité, nom déjà connu, forme juridique), jamais un mot isolé deviné. « X Inc » est toujours une entreprise, et une entreprise garde le même jeton d'une page à l'autre.
+
+### Les noms, en deux niveaux
+
+**Niveau 1, toujours actif, sans téléchargement :**
+
+- un dictionnaire de 11 860 prénoms donnés au Québec depuis 1980 (« Julie Tremblay », « Marie-Ève Côté-Gagnon ») ;
+- les civilités : M., Mme, Monsieur, Madame, Dr, Dre, Me ;
+- les colonnes de tableaux (Excel, CSV) dont l'en-tête est Nom, Prénom, Employé, Salarié, Signataire, etc. : toutes leurs cellules (dans une colonne Client, seulement celles qui ressemblent à une personne) ;
+- les courriels : `julie.levesque@…` fait masquer « Levesque » ailleurs ;
+- la propagation : un nom trouvé une fois est masqué partout, y compris son nom de famille seul, sans tenir compte des accents ni des majuscules (« LEVESQUE »), et dans les documents suivants (grâce au coffre). Un prénom composé connu est aussi trouvé collé à un code (« TBLQ-L-MARC-ANDRÉ ») ; un mot seul, lui, ne mord jamais dans un nom composé (« Lac-Saint-Jean »).
+
+**Niveau 2, le modèle CamemBERT-NER (actif par défaut) :** un modèle de reconnaissance d'entités entraîné sur le français. Il trouve les noms absents du dictionnaire (« Wojciech Kowalski », « Nkechi Okonkwo ») et ceux qui n'ont pas de contexte. Il tourne sur votre poste : 110 Mo téléchargés une seule fois dans `~/.voile/modeles`, environ 400 Mo de mémoire pendant l'utilisation, une fraction de seconde par document.
+
+```
+voile modele
+```
+
+Télécharge le modèle à l'avance, ainsi que l'OCR français pour les PDF scannés (environ 1 Mo dans `~/.voile/ocr`). `voile installer` le fait déjà. Sur un poste trop faible ou sans accès Internet, gardez le niveau 1 seulement :
+
+```
+voile installer --sans-modele
+```
+
+Le réglage est retenu dans `~/.voile/config.json`. Pour une seule commande : `--sans-modele`, ou la variable `VOILE_MODELE=0`. Si le modèle ne peut pas se charger, voile continue au niveau 1 et le signale.
+
+Les montants (heures, taux, salaires) ne sont pas masqués : sans le nom, ils ne désignent personne, et Claude en a besoin pour calculer ou vérifier.
+
+## Limites
+
+- **Une adresse sans numéro civique ni type de voie** (« au coin de la Racine et Saint-Hubert ») n'est pas reconnue ; la ville et la région restent visibles, par choix.
+- **L'OCR des PDF scannés** peut se tromper sur un chiffre ou un nom mal imprimé ; un nom mal lu peut alors échapper à la détection. Les tableaux scannés gardent leurs colonnes (une série d'espaces devient une tabulation), mais un scan flou reste imparfait. Un scan illisible donne une erreur claire, jamais une page vide.
+- Aucun détecteur de noms n'est parfait : un nom rare, écrit en minuscules ou sans contexte peut passer. Vérifiez avec `voile scan` avant de faire confiance à voile pour un nouveau type de document.
+- La pseudonymisation n'est pas de l'anonymisation. Au sens de la Loi 25, un texte voilé reste un renseignement personnel : `voile` réduit le risque, il ne dispense pas d'une évaluation des facteurs relatifs à la vie privée.
+- Les identifiants indirects (« la directrice d'une PME de 12 employés à Baie-Comeau ») passent.
+- Une même valeur écrite de deux façons (`(418) 555-0142` et `418.555.0142`) reçoit un seul jeton, et `voile leve` remet la première écriture rencontrée.
+- Une suite de 9 chiffres qui respecte la somme de Luhn est considérée comme un NAS, même si c'est un numéro de commande.
+
+## Utiliser le moteur dans du code
+
+Le moteur n'utilise aucune API propre à Node : il fonctionne aussi dans Next.js (y compris Edge) et dans le navigateur.
+
+```ts
+import { pose, leve } from '@hykocx/voile/core';
+
+const { texte, coffre } = pose('Mon NAS : 046 454 286');
+// texte === 'Mon NAS : [NAS_1]'
+const reponse = await appelerIA(texte);
+console.log(leve(reponse, coffre));
+```
+
+## Développement
+
+```
+npm install
+npm test
+npm run check
+npm run build
+```
+
+Lancer la commande depuis les sources, sans compiler :
+
+```
+node src/cli/index.ts scan fixtures/courriel-client.txt
+```
+
+## English
+
+`voile` pseudonymizes personal data (names, SIN, RAMQ, emails, phones…) locally before text is sent to an AI model, then restores the real values in the answer. It focuses on Québec and Canada (SIN, RAMQ health card, postal codes, French text) and runs on Linux, Windows and macOS with zero runtime dependencies. See the commands above: `scan`, `pose` (mask), `leve` (restore), `oublie` (delete the vault).
+
+## Licence et sources
+
+Code : MIT.
+
+- Municipalités : [Répertoire des municipalités du Québec](https://www.donneesquebec.ca/), MAMH, licence CC BY 4.0 (noms de municipalités, MRC et régions seulement). Régénérer avec `node scripts/generer-municipalites.ts MUN.csv`.
+- Prénoms : [Banque de prénoms](https://www.donneesquebec.ca/), Retraite Québec, licence CC BY 4.0, via Données Québec. Régénérer avec `node scripts/generer-prenoms.ts filles.csv garcons.csv`.
+- Modèle : [CamemBERT-NER](https://huggingface.co/Jean-Baptiste/camembert-ner) de Jean-Baptiste Polle (MIT), version ONNX [Xenova/camembert-ner](https://huggingface.co/Xenova/camembert-ner). Il est téléchargé, pas inclus dans le paquet.

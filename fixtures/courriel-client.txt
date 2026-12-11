@@ -1,0 +1,14 @@
+Bonjour,
+
+Je vous écris au sujet du dossier de ma mère, Mme Lévesque. Son numéro
+d'assurance sociale est le 046 454 286 et sa carte RAMQ est LEVM 4560 1512.
+Elle habite toujours au 1250, rue des Érables, Québec (QC) G1R 4P5.
+
+Vous pouvez me joindre au (418) 555-0142 poste 22 ou par courriel à
+julie.levesque@exemple.ca. Pour le remboursement, voici ma carte :
+4111 1111 1111 1111.
+
+Le numéro de commande 123 456 789 n'est pas un NAS (somme de contrôle invalide).
+
+Merci,
+Julie

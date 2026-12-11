@@ -1,0 +1,38 @@
+[
+  {
+    "type": "PERSONNE",
+    "valeur": "Lévesque"
+  },
+  {
+    "type": "NAS",
+    "valeur": "046 454 286"
+  },
+  {
+    "type": "RAMQ",
+    "valeur": "LEVM 4560 1512"
+  },
+  {
+    "type": "ADRESSE",
+    "valeur": "1250, rue des Érables"
+  },
+  {
+    "type": "CODE_POSTAL",
+    "valeur": "G1R 4P5"
+  },
+  {
+    "type": "TELEPHONE",
+    "valeur": "(418) 555-0142 poste 22"
+  },
+  {
+    "type": "COURRIEL",
+    "valeur": "julie.levesque@exemple.ca"
+  },
+  {
+    "type": "CARTE_CREDIT",
+    "valeur": "4111 1111 1111 1111"
+  },
+  {
+    "type": "PERSONNE",
+    "valeur": "Julie"
+  }
+]

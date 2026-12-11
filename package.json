@@ -1,0 +1,61 @@
+{
+  "name": "@hykocx/voile",
+  "version": "0.1.0",
+  "description": "L'IA voit le texte, pas les personnes. Pseudonymisation locale pour le Québec.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "pii",
+    "pseudonymisation",
+    "anonymisation",
+    "ia",
+    "llm",
+    "quebec",
+    "loi-25"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "voile": "dist/cli/index.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/core/index.d.ts",
+      "default": "./dist/core/index.js"
+    },
+    "./core": {
+      "types": "./dist/core/index.d.ts",
+      "default": "./dist/core/index.js"
+    },
+    "./modele": {
+      "types": "./dist/modele/index.d.ts",
+      "default": "./dist/modele/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc -p tsconfig.json && tsc -p src/core/tsconfig.json",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "voile": "node src/cli/index.ts",
+    "prepublishOnly": "npm run check && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "fflate": "^0.8.3",
+    "mammoth": "^1.13.0",
+    "read-excel-file": "^9.3.15",
+    "unpdf": "^2.1.0"
+  },
+  "optionalDependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "sharp": "^0.35.5",
+    "tesseract.js": "^7.0.0"
+  }
+}
