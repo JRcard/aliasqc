@@ -118,6 +118,8 @@ export function proches(a: string, b: string, max: number): boolean {
 }
 
 let parLongueur: Map<number, string[]> | undefined;
+/** Le vocabulaire ne change pas : une réponse calculée une fois reste vraie (mémoire bornée). */
+const dejaVus = new Map<string, boolean>();
 
 /**
  * Un mot courant ou un métier, même mal lu par l'OCR : « Pipefiter », « Forman » ou « Securite » ressemblent,
@@ -127,6 +129,15 @@ export function ressembleAuVocabulaire(mot: string): boolean {
   const c = cleJamais(mot);
   if (COURANTS.has(c)) return true;
   if (c.length < 6) return false;
+  const connu = dejaVus.get(c);
+  if (connu !== undefined) return connu;
+  const reponse = ressembleSansMemoire(c);
+  if (dejaVus.size >= 50_000) dejaVus.clear();
+  dejaVus.set(c, reponse);
+  return reponse;
+}
+
+function ressembleSansMemoire(c: string): boolean {
   if (!parLongueur) {
     parLongueur = new Map();
     for (const m of COURANTS) if (m.length >= 5) parLongueur.set(m.length, [...(parLongueur.get(m.length) ?? []), m]);

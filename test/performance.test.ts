@@ -5,7 +5,22 @@ import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { pourLeModele } from '../src/cli/analyse.ts';
 import { traiterMessage } from '../src/cli/mcp.ts';
+import { Coffre, pose } from '../src/core/index.ts';
 import { xlsx } from './outils/documents.ts';
+
+describe('propagation : une seule lecture du texte', () => {
+  it('8 000 lignes de noms et un coffre de 5 000 entrées : quelques secondes au plus (plus de 20 s avant)', () => {
+    const prenoms = ['Julie', 'Marc', 'Nathalie', 'Luc', 'Sophie', 'Pierre', 'Chantal', 'Martin'];
+    const coffre = new Coffre();
+    for (let i = 0; i < 5000; i++) coffre.jetonPour('PERSONNE', `${prenoms[i % 8]} Ailleurs${i}`, `ailleurs ${i}`, true, 'colonne');
+    const lignes = Array.from({ length: 8000 }, (_, i) => `${prenoms[i % 8]} Famille${i}\t${i % 40}\tSoudeur`);
+    const debut = performance.now();
+    const r = pose(`Employé\tHeures\tMétier\n${lignes.join('\n')}`, { coffre });
+    const duree = performance.now() - debut;
+    assert.equal(r.entites.length, 8000);
+    assert.ok(duree < 6000, `${Math.round(duree)} ms`);
+  });
+});
 
 describe('le modèle ne lit que ce qui peut contenir un nom', () => {
   it('efface en-têtes et cellules ordinaires, garde le texte libre et les notes, positions inchangées', () => {
