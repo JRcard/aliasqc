@@ -251,3 +251,30 @@ describe('MCP : validation des paramètres', () => {
     }
   });
 });
+
+describe('MCP : cache des lectures borné', () => {
+  it('garde les documents lus le plus récemment, en nombre et en taille', async () => {
+    const { etatCache, LIMITES_CACHE } = await import('../src/cli/mcp.ts');
+    const avant = { ...LIMITES_CACHE };
+    after(() => Object.assign(LIMITES_CACHE, avant));
+    const fichiers = [1, 2, 3].map((k) => {
+      const f = join(temp, `cache${k}.txt`);
+      writeFileSync(f, `Document ${k} : NAS 046 454 286`);
+      return f;
+    });
+    const lire = (chemin: string) => envoyer('tools/call', { name: 'lire', arguments: { chemin } });
+    const enCache = () => etatCache().documents.filter((d) => d.includes('cache'));
+
+    LIMITES_CACHE.documents = 2;
+    await lire(fichiers[0]!);
+    await lire(fichiers[1]!);
+    await lire(fichiers[0]!); // relu : devient le plus récent
+    await lire(fichiers[2]!); // le moins récent (cache2) sort
+    assert.deepEqual(enCache(), [fichiers[0], fichiers[2]]);
+
+    LIMITES_CACHE.documents = 32;
+    LIMITES_CACHE.caracteres = 10; // plus petit qu'un seul document : seul le dernier lu reste
+    await lire(fichiers[1]!);
+    assert.deepEqual(etatCache().documents, [fichiers[1]]);
+  });
+});

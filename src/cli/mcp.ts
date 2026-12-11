@@ -205,6 +205,33 @@ interface Lecture {
 const cache = new Map<string, { cle: string; lecture: Lecture }>();
 
 /**
+ * Limites du cache (texte d'origine et texte voilé de chaque document, en mémoire seulement) : au-delà, le
+ * document lu le moins récemment en sort. Le dernier lu reste toujours, même gros : on le lit par morceaux.
+ */
+export const LIMITES_CACHE = { documents: 32, caracteres: 40_000_000 };
+
+const taille = (l: Lecture) => l.source.length + l.texte.length;
+
+function mettreEnCache(chemin: string, entree: { cle: string; lecture: Lecture }): void {
+  cache.delete(chemin); // remis à la fin : le plus récent
+  cache.set(chemin, entree);
+  let total = 0;
+  for (const e of cache.values()) total += taille(e.lecture);
+  for (const [autre, e] of cache) {
+    if (cache.size <= LIMITES_CACHE.documents && total <= LIMITES_CACHE.caracteres) break;
+    if (autre === chemin) continue;
+    cache.delete(autre);
+    total -= taille(e.lecture);
+  }
+}
+
+/** Documents en cache, du moins récent au plus récent, et taille totale (pour les tests et le diagnostic). */
+export const etatCache = () => ({
+  documents: [...cache.keys()],
+  caracteres: [...cache.values()].reduce((s, e) => s + taille(e.lecture), 0),
+});
+
+/**
  * Lectures en cours : deux demandes simultanées sur le même fichier partagent le même calcul. Chacune reçoit
  * la progression ; le calcul n'est arrêté que si toutes celles qui l'attendent ont été annulées.
  */
@@ -228,7 +255,10 @@ async function lireVoile(
   const enCache = cache.get(chemin);
   if (enCache?.cle === cle) {
     const coffre = lireCoffre(cheminC) ?? new Coffre();
-    if ((enCache.lecture.texte.match(JETON) ?? []).every((j) => coffre.valeur(j) !== undefined)) return enCache.lecture;
+    if ((enCache.lecture.texte.match(JETON) ?? []).every((j) => coffre.valeur(j) !== undefined)) {
+      mettreEnCache(chemin, enCache); // lu à l'instant : devient le plus récent
+      return enCache.lecture;
+    }
   }
 
   let travail = enCours.get(chemin);
@@ -260,7 +290,7 @@ async function lireVoile(
         ...(doc.rangees ? { rangees: doc.rangees } : {}),
         ...(a.avertissement ? { avertissement: a.avertissement } : {}),
       };
-      cache.set(chemin, { cle, lecture });
+      mettreEnCache(chemin, { cle, lecture });
       return lecture;
     })();
     const nouveau: LectureEnCours = { promesse, controleur, abonnes, attentes: 0 };
