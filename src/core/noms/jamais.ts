@@ -72,7 +72,9 @@ const separer = (t: string) => t.split(/\s+/).filter(Boolean);
 export const VILLES: ReadonlySet<string> = new Set([
   ...MUNICIPALITES.split('|'),
   ...separer(AUTRES_LIEUX),
-  ...LIEUX_VOISINS.split('|').map((l) => l.trim()).filter(Boolean),
+  ...LIEUX_VOISINS.split('|')
+    .map((l) => l.trim())
+    .filter(Boolean),
 ]);
 const COURANTS = new Set([...separer(MOTS), ...separer(METIERS)]);
 
@@ -108,7 +110,11 @@ export function proches(a: string, b: string, max: number): boolean {
     const courante = [i];
     let minimum = i;
     for (let j = 1; j <= b.length; j++) {
-      courante[j] = Math.min(precedente[j]! + 1, courante[j - 1]! + 1, precedente[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+      courante[j] = Math.min(
+        precedente[j]! + 1,
+        courante[j - 1]! + 1,
+        precedente[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
       minimum = Math.min(minimum, courante[j]!);
     }
     if (minimum > max) return false;

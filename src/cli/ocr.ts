@@ -12,7 +12,10 @@ async function agrandir(image: Uint8Array): Promise<Buffer> {
     const { default: sharp } = await import('sharp');
     const { width = 0 } = await sharp(tampon).metadata();
     if (width === 0 || width >= 2000) return tampon;
-    return await sharp(tampon).resize({ width: width * 2, kernel: 'lanczos3' }).png().toBuffer();
+    return await sharp(tampon)
+      .resize({ width: width * 2, kernel: 'lanczos3' })
+      .png()
+      .toBuffer();
   } catch {
     return tampon; // sharp absent : image telle quelle
   }

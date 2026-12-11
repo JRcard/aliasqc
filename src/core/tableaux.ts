@@ -55,7 +55,9 @@ function estLigneEntete(cellules: string[]): boolean {
   const pleines = cellules.filter((c) => c.trim() !== '');
   if (pleines.length < 2) return false;
   // Du texte court, sans chiffres en série ni fin de phrase (« Merci, Gaétan. » n'est pas un en-tête).
-  const texte = pleines.filter((c) => /\p{L}/u.test(c) && !/\d{3,}/.test(c) && c.trim().length <= 60 && !finDePhrase(c));
+  const texte = pleines.filter(
+    (c) => /\p{L}/u.test(c) && !/\d{3,}/.test(c) && c.trim().length <= 60 && !finDePhrase(c),
+  );
   return texte.length === pleines.length;
 }
 
@@ -81,7 +83,7 @@ export function analyserTableaux(texte: string): Tableaux {
   // Lignes avec leur séparateur et leurs cellules.
   type Ligne = { debut: number; fin: number; sep: string; plages: Plage[]; valeurs: string[] };
   const lignes: (Ligne | undefined)[] = [];
-  for (let debut = 0; debut <= texte.length; ) {
+  for (let debut = 0; debut <= texte.length;) {
     let fin = texte.indexOf('\n', debut);
     if (fin === -1) fin = texte.length;
     const finLigne = texte[fin - 1] === '\r' ? fin - 1 : fin;
@@ -137,12 +139,25 @@ export const cellulesDeTableaux = (texte: string): CelluleTableau[] => analyserT
 
 /** La colonne dit qui elle contient : personnes, entreprises, matricules ou adresses. */
 export const estColonneDeNoms = (entete: string): boolean =>
-  estEntetePersonne(entete) || ENTETE_ORGANISATION.test(entete) || ENTETE_MATRICULE.test(entete) || estEnteteAdresse(entete);
+  estEntetePersonne(entete) ||
+  ENTETE_ORGANISATION.test(entete) ||
+  ENTETE_MATRICULE.test(entete) ||
+  estEnteteAdresse(entete);
 
 // ── En-têtes reconnus ────────────────────────────────────────────────────────
 
-const ROLE_PERSONNE =
-  /^(employe|nom de l'employe|nom employe|travailleurs|employe\(e\)|employee|employes|salarie|salariee|beneficiaire|patient|patiente|signataire|responsable|contact|representant|representante|conjoint|conjointe|personne|titulaire|destinataire|expediteur|travailleur|travailleuse|superviseur|superviseure|gestionnaire)$/;
+/** Mots entiers, sans accents ni majuscules : « (a|b|c) » pour une expression régulière. */
+const alternatives = (mots: readonly string[]) => mots.map((m) => m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+
+/** En-têtes dont chaque cellule est une personne. */
+// prettier-ignore
+const ROLES_PERSONNE = [
+  'employe', "nom de l'employe", 'nom employe', 'travailleurs', 'employe(e)', 'employee', 'employes',
+  'salarie', 'salariee', 'beneficiaire', 'patient', 'patiente', 'signataire', 'responsable', 'contact',
+  'representant', 'representante', 'conjoint', 'conjointe', 'personne', 'titulaire', 'destinataire',
+  'expediteur', 'travailleur', 'travailleuse', 'superviseur', 'superviseure', 'gestionnaire',
+];
+const ROLE_PERSONNE = new RegExp(`^(${alternatives(ROLES_PERSONNE)})$`);
 const PAS_UNE_PERSONNE =
   /entreprise|compagnie|client|fournisseur|societe|organisme|employeur|projet|fichier|produit|ville|rue|article|poste|departement|service|banque|feuille|chantier|usine|equipe|code|numero|\bno\b|#/;
 
@@ -168,15 +183,28 @@ export const ENTETE_IDENTIFIANT =
  * Libellé technique juste avant un nombre (texte sans accents, en minuscules) : ce nombre est un numéro de
  * facture, une cédule, une épaisseur… jamais un NAS ni un matricule. « Cédule/ Classe/ Épaisseur : 40 ».
  */
-export const LIBELLE_TECHNIQUE =
-  /(?:^|[^\p{L}])(?:# ?fact|fact|facture|invoice|cedule|schedule|sch|classe|class|epaisseur|thickness|commande|order|piece|part|modele|model|serie|serial|lot|item|article|sku|upc|bon|ref|reference|diametre|longueur|grandeur|format)\.?[^\p{L}\p{N}]{0,12}$/u;
+// prettier-ignore
+const LIBELLES_TECHNIQUES = [
+  'fact', 'facture', 'invoice', 'cedule', 'schedule', 'sch', 'classe', 'class', 'epaisseur', 'thickness',
+  'commande', 'order', 'piece', 'part', 'modele', 'model', 'serie', 'serial', 'lot', 'item', 'article', 'sku',
+  'upc', 'bon', 'ref', 'reference', 'diametre', 'longueur', 'grandeur', 'format',
+];
+export const LIBELLE_TECHNIQUE = new RegExp(
+  `(?:^|[^\\p{L}])(?:# ?fact|${alternatives(LIBELLES_TECHNIQUES)})\\.?[^\\p{L}\\p{N}]{0,12}$`,
+  'u',
+);
 
 /** « Adresse », « Adresse civique », « Domicile », « No civique »… mais pas « Adresse courriel ». */
 export function estEnteteAdresse(cle: string): boolean {
-  if (/^(domicile|rue|no civique|n[o°]\.? civique|numero civique|civique|app\.?|appartement|residence)$/.test(cle)) return true;
+  if (/^(domicile|rue|no civique|n[o°]\.? civique|numero civique|civique|app\.?|appartement|residence)$/.test(cle))
+    return true;
   return /^adresse/.test(cle) && !/courriel|electronique|email|e-mail|web|ip|url|internet/.test(cle);
 }
 
 export const estEnteteConnu = (cle: string): boolean =>
   estEnteteAdresse(cle) ||
-  estEntetePersonne(cle) || ENTETE_ORGANISATION.test(cle) || ENTETE_MATRICULE.test(cle) || ENTETE_TELEPHONE.test(cle) || ENTETE_IDENTIFIANT.test(cle);
+  estEntetePersonne(cle) ||
+  ENTETE_ORGANISATION.test(cle) ||
+  ENTETE_MATRICULE.test(cle) ||
+  ENTETE_TELEPHONE.test(cle) ||
+  ENTETE_IDENTIFIANT.test(cle);

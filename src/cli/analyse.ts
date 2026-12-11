@@ -43,6 +43,10 @@ export async function analyser(texte: string, avecModele: boolean): Promise<Anal
     return { source, supplementaires: await detecterPersonnes(pourLeModele(source)) };
   } catch (err) {
     const raison = err instanceof Error ? err.message.split('\n')[0] : String(err);
-    return { source, supplementaires: [], avertissement: `modèle de détection des noms indisponible (${raison}) ; dictionnaire et règles seulement` };
+    return {
+      source,
+      supplementaires: [],
+      avertissement: `modèle de détection des noms indisponible (${raison}) ; dictionnaire et règles seulement`,
+    };
   }
 }

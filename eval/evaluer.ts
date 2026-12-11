@@ -66,8 +66,21 @@ export const DOSSIER_CORPUS = join(import.meta.dirname, 'corpus');
 /** Évalue la détection sur tous les documents du corpus. `modele` : ajoute les noms trouvés par le modèle. */
 export async function evaluer(options: { modele?: boolean; dossier?: string } = {}): Promise<Resultat> {
   const dossier = options.dossier ?? DOSSIER_CORPUS;
-  const r: Resultat = { parType: {}, attendus: 0, entiers: 0, partiels: 0, detections: 0, justes: 0, rappel: 0, precision: 0, manques: [], fauxPositifs: [] };
-  for (const fichier of readdirSync(dossier).filter((f) => f.endsWith('.txt')).sort()) {
+  const r: Resultat = {
+    parType: {},
+    attendus: 0,
+    entiers: 0,
+    partiels: 0,
+    detections: 0,
+    justes: 0,
+    rappel: 0,
+    precision: 0,
+    manques: [],
+    fauxPositifs: [],
+  };
+  for (const fichier of readdirSync(dossier)
+    .filter((f) => f.endsWith('.txt'))
+    .sort()) {
     const { texte, attendus } = lireAnnotations(readFileSync(join(dossier, fichier), 'utf8'));
     let supplementaires: Entite[] = [];
     if (options.modele) {
@@ -117,13 +130,26 @@ export function rapport(r: Resultat, details = false): string {
   const lignes = ['Type            Attendus  Trouvés  En partie  Manqués  Rappel'];
   for (const [type, s] of Object.entries(r.parType).sort()) {
     const manques = s.attendus - s.entiers - s.partiels;
-    lignes.push(`${type.padEnd(15)} ${String(s.attendus).padStart(8)} ${String(s.entiers).padStart(8)} ${String(s.partiels).padStart(10)} ${String(manques).padStart(8)}  ${pourcent(s.entiers / s.attendus)}`);
+    lignes.push(
+      `${type.padEnd(15)} ${String(s.attendus).padStart(8)} ${String(s.entiers).padStart(8)} ${String(s.partiels).padStart(10)} ${String(manques).padStart(8)}  ${pourcent(s.entiers / s.attendus)}`,
+    );
   }
-  lignes.push('', `Rappel : ${pourcent(r.rappel)} (${r.entiers} sur ${r.attendus} trouvés en entier, ${r.partiels} en partie)`);
-  lignes.push(`Précision : ${pourcent(r.precision)} (${r.detections - r.justes} faux positif(s) sur ${r.detections} détections)`);
+  lignes.push(
+    '',
+    `Rappel : ${pourcent(r.rappel)} (${r.entiers} sur ${r.attendus} trouvés en entier, ${r.partiels} en partie)`,
+  );
+  lignes.push(
+    `Précision : ${pourcent(r.precision)} (${r.detections - r.justes} faux positif(s) sur ${r.detections} détections)`,
+  );
   if (details) {
-    if (r.manques.length) lignes.push('', 'Manqués :', ...r.manques.map((m) => `  ${m.fichier}  ${m.type}  « ${m.valeur} »${m.partiel ? ' (en partie)' : ''}`));
-    if (r.fauxPositifs.length) lignes.push('', 'Faux positifs :', ...r.fauxPositifs.map((f) => `  ${f.fichier}  ${f.type}  « ${f.valeur} »`));
+    if (r.manques.length)
+      lignes.push(
+        '',
+        'Manqués :',
+        ...r.manques.map((m) => `  ${m.fichier}  ${m.type}  « ${m.valeur} »${m.partiel ? ' (en partie)' : ''}`),
+      );
+    if (r.fauxPositifs.length)
+      lignes.push('', 'Faux positifs :', ...r.fauxPositifs.map((f) => `  ${f.fichier}  ${f.type}  « ${f.valeur} »`));
   }
   return lignes.join('\n');
 }

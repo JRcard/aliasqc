@@ -68,13 +68,23 @@ export class Coffre {
     const jeton = `[${role}_${parent.slice(1, -1)}]`;
     const existant = this.#parJeton.get(jeton);
     if (existant) return existant.canonique === canonique ? jeton : undefined;
-    this.#ajouter({ jeton, type: entreeParent.type, valeur, canonique, lien: parent, role, ...(source ? { source } : {}) });
+    this.#ajouter({
+      jeton,
+      type: entreeParent.type,
+      valeur,
+      canonique,
+      lien: parent,
+      role,
+      ...(source ? { source } : {}),
+    });
     return jeton;
   }
 
   /** Valeurs fiables à reconnaître dans les documents suivants (noms, organisations, matricules). */
   connus(): { type: TypeEntite; valeur: string }[] {
-    return [...this.#parJeton.values()].filter((e) => e.fiable).map(({ type, valeur, source }) => ({ type, valeur, ...(source ? { source } : {}) }));
+    return [...this.#parJeton.values()]
+      .filter((e) => e.fiable)
+      .map(({ type, valeur, source }) => ({ type, valeur, ...(source ? { source } : {}) }));
   }
 
   /** Toutes les entrées (vraies valeurs comprises : à ne jamais afficher à une IA). */
@@ -88,9 +98,13 @@ export class Coffre {
    */
   retirer(jetonOuValeur: string): EntreeCoffre[] {
     const cible = jetonOuValeur.trim().toLowerCase();
-    const visees = [...this.#parJeton.values()].filter((e) => e.jeton.toLowerCase() === cible || e.valeur.toLowerCase() === cible);
+    const visees = [...this.#parJeton.values()].filter(
+      (e) => e.jeton.toLowerCase() === cible || e.valeur.toLowerCase() === cible,
+    );
     const parents = new Set(visees.map((e) => e.jeton));
-    const retirees = [...this.#parJeton.values()].filter((e) => parents.has(e.jeton) || (e.lien !== undefined && parents.has(e.lien)));
+    const retirees = [...this.#parJeton.values()].filter(
+      (e) => parents.has(e.jeton) || (e.lien !== undefined && parents.has(e.lien)),
+    );
     for (const e of retirees) {
       this.#parJeton.delete(e.jeton);
       if (this.#parCle.get(cleDe(e)) === e.jeton) this.#parCle.delete(cleDe(e));

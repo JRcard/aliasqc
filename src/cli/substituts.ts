@@ -3,7 +3,24 @@
 // Toujours les mêmes pour un même jeton ; choisies pour être reconnaissables comme fictives.
 import type { Coffre, EntreeCoffre } from '../core/index.ts';
 
-const PRENOMS = ['Alix', 'Basile', 'Céleste', 'Dorian', 'Élodie', 'Félix', 'Gaëlle', 'Hugo', 'Inès', 'Jules', 'Katia', 'Léon', 'Maëlle', 'Noé', 'Océane', 'Paulin'];
+const PRENOMS = [
+  'Alix',
+  'Basile',
+  'Céleste',
+  'Dorian',
+  'Élodie',
+  'Félix',
+  'Gaëlle',
+  'Hugo',
+  'Inès',
+  'Jules',
+  'Katia',
+  'Léon',
+  'Maëlle',
+  'Noé',
+  'Océane',
+  'Paulin',
+];
 const NOMS = ['Exemple', 'Fictif', 'Modèle', 'Témoin', 'Essai', 'Prototype', 'Échantillon', 'Spécimen'];
 const LETTRES = 'XQZ';
 

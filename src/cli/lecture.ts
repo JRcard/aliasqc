@@ -54,7 +54,7 @@ function pagesVoulues(spec: string): Set<number> | undefined {
 /** Plages compactes : [3,4,5,9] → « 3 à 5, 9 ». */
 function plages(nums: number[]): string {
   const res: string[] = [];
-  for (let i = 0; i < nums.length; ) {
+  for (let i = 0; i < nums.length;) {
     let j = i;
     while (j + 1 < nums.length && nums[j + 1] === nums[j]! + 1) j++;
     res.push(i === j ? `${nums[i]}` : `${nums[i]} à ${nums[j]}`);
@@ -73,8 +73,15 @@ export function extraire(texte: string, o: OptionsExtrait = {}): Extrait {
 
   const feuilles = toutes.map((l) => ENTETE_FEUILLE.exec(l)?.[1]).filter((f): f is string => f !== undefined);
   if (o.feuille !== undefined) {
-    const debut = toutes.findIndex((l) => ENTETE_FEUILLE.exec(l)?.[1]?.trim().toLowerCase() === o.feuille!.trim().toLowerCase());
-    if (debut === -1) return { texte: '', notes, erreur: `Feuille introuvable : « ${o.feuille} ». Feuilles : ${feuilles.join(', ') || '(aucune)'}.` };
+    const debut = toutes.findIndex(
+      (l) => ENTETE_FEUILLE.exec(l)?.[1]?.trim().toLowerCase() === o.feuille!.trim().toLowerCase(),
+    );
+    if (debut === -1)
+      return {
+        texte: '',
+        notes,
+        erreur: `Feuille introuvable : « ${o.feuille} ». Feuilles : ${feuilles.join(', ') || '(aucune)'}.`,
+      };
     const suivante = toutes.findIndex((l, i) => i > debut && ENTETE_FEUILLE.test(l));
     indices = indices.slice(debut, suivante === -1 ? undefined : suivante);
     while (indices.length > 0 && toutes[indices.at(-1)!]!.trim() === '') indices.pop();
@@ -85,7 +92,8 @@ export function extraire(texte: string, o: OptionsExtrait = {}): Extrait {
   const nbPages = toutes.filter((l) => ENTETE_PAGE.test(l)).length;
   if (o.pages !== undefined) {
     const voulues = pagesVoulues(o.pages);
-    if (!voulues) return { texte: '', notes, erreur: `Pages illisibles : « ${o.pages} ». Exemples : 5, 10-20, 1,3,7-9.` };
+    if (!voulues)
+      return { texte: '', notes, erreur: `Pages illisibles : « ${o.pages} ». Exemples : 5, 10-20, 1,3,7-9.` };
     let page = 0;
     indices = indices.filter((i) => {
       const m = ENTETE_PAGE.exec(toutes[i]!);
@@ -110,7 +118,10 @@ export function extraire(texte: string, o: OptionsExtrait = {}): Extrait {
       }
       return true;
     });
-    if (omises.length > 0) notes.push(`${omises.length} ligne(s) vide(s) ou à zéro omise(s) (lignes ${plages(omises)}). Option « inclure_vides » pour les voir.`);
+    if (omises.length > 0)
+      notes.push(
+        `${omises.length} ligne(s) vide(s) ou à zéro omise(s) (lignes ${plages(omises)}). Option « inclure_vides » pour les voir.`,
+      );
   }
 
   const total = indices.length;
@@ -128,8 +139,12 @@ export function extraire(texte: string, o: OptionsExtrait = {}): Extrait {
     // Lettres de colonnes, d'après la première ligne d'en-tête (après le titre de feuille).
     const premiere = indices.find((i) => o.rangees![i] !== undefined && toutes[i]!.includes('\t'));
     if (premiere !== undefined) {
-      const cellules = toutes[premiere]!.split('\t').map((c, j) => (c.trim() ? `${lettreColonne(j)}=${c.trim()}` : '')).filter(Boolean);
-      notes.push(`Coordonnées : chaque ligne commence par son numéro de ligne Excel (« 12│ »). Colonnes : ${cellules.join(', ')}.`);
+      const cellules = toutes[premiere]!.split('\t')
+        .map((c, j) => (c.trim() ? `${lettreColonne(j)}=${c.trim()}` : ''))
+        .filter(Boolean);
+      notes.push(
+        `Coordonnées : chaque ligne commence par son numéro de ligne Excel (« 12│ »). Colonnes : ${cellules.join(', ')}.`,
+      );
     }
   }
 
@@ -151,8 +166,12 @@ export function extraire(texte: string, o: OptionsExtrait = {}): Extrait {
 
   if (debut > 1 || derniere < total) notes.push(`Lignes ${debut} à ${derniere} sur ${total}.`);
   if (derniere < fin) {
-    const memes = [o.feuille !== undefined ? 'la même feuille' : '', o.pages !== undefined ? 'les mêmes pages' : ''].filter(Boolean).join(' et ');
-    notes.push(`Réponse coupée (limite de taille). Suite : rappelle « lire » avec ligne_debut=${derniere + 1}${memes ? ` et ${memes}` : ''}.`);
+    const memes = [o.feuille !== undefined ? 'la même feuille' : '', o.pages !== undefined ? 'les mêmes pages' : '']
+      .filter(Boolean)
+      .join(' et ');
+    notes.push(
+      `Réponse coupée (limite de taille). Suite : rappelle « lire » avec ligne_debut=${derniere + 1}${memes ? ` et ${memes}` : ''}.`,
+    );
   }
   return { texte: choisies.join('\n'), notes };
 }

@@ -45,7 +45,9 @@ const enMajuscules = (v: string) => /\p{Lu}{2}/u.test(v) && v === v.toUpperCase(
 
 /** Prénom connu suivi d'un ou deux mots à majuscule (« Julie Tremblay »), ou « GAGNON, Pierre ». */
 function prenomsEtNoms(texte: string): Entite[] {
-  const mots: Mot[] = [...texte.matchAll(MOT_RE)].map((m) => sansCode({ debut: m.index, fin: m.index + m[0].length, texte: m[0] }));
+  const mots: Mot[] = [...texte.matchAll(MOT_RE)].map((m) =>
+    sansCode({ debut: m.index, fin: m.index + m[0].length, texte: m[0] }),
+  );
   const trouvees: Entite[] = [];
   const entre = (a: Mot, b: Mot) => texte.slice(a.fin, b.debut);
 
@@ -58,14 +60,25 @@ function prenomsEtNoms(texte: string): Entite[] {
     let complet = false;
 
     let j = i + 1;
-    while (j < mots.length && j <= i + 2 && /^[ \u00A0]$/.test(entre(mots[j - 1]!, mots[j]!)) && !estJamais(mots[j]!.texte)) {
+    while (
+      j < mots.length &&
+      j <= i + 2 &&
+      /^[ \u00A0]$/.test(entre(mots[j - 1]!, mots[j]!)) &&
+      !estJamais(mots[j]!.texte)
+    ) {
       fin = mots[j]!.fin;
       complet = true;
       j++;
     }
 
     const avant = mots[i - 1];
-    if (avant && /^,[ \u00A0]?$/.test(entre(avant, m)) && avant.texte === avant.texte.toUpperCase() && avant.texte.length > 1 && !estJamais(avant.texte)) {
+    if (
+      avant &&
+      /^,[ \u00A0]?$/.test(entre(avant, m)) &&
+      avant.texte === avant.texte.toUpperCase() &&
+      avant.texte.length > 1 &&
+      !estJamais(avant.texte)
+    ) {
       debut = avant.debut;
       complet = true;
     }
@@ -74,7 +87,8 @@ function prenomsEtNoms(texte: string): Entite[] {
     // (« VERIN JACK PLAT »), « prénom + mot » non plus, sauf la forme « NOM, Prénom ».
     const virgule = debut < m.debut;
     const fiable = complet && (virgule || !enMajuscules(texte.slice(debut, fin)));
-    if (complet || !estAmbigu(m.texte)) trouvees.push(entitePersonne(texte, debut, fin, fiable, complet ? 'prenom-nom' : 'prenom'));
+    if (complet || !estAmbigu(m.texte))
+      trouvees.push(entitePersonne(texte, debut, fin, fiable, complet ? 'prenom-nom' : 'prenom'));
     i = Math.max(i, j - 1);
   }
   return trouvees;
@@ -104,7 +118,8 @@ function colonnes(texte: string): Entite[] {
   return trouvees;
 }
 
-const MOTS_ENTREPRISE = /\b(inc|ltee|ltd|enr|senc|corp|cie|coop|groupe|transports?|location|constructions?|entreprises?|services|distribution|industries|excavation)\b/i;
+const MOTS_ENTREPRISE =
+  /\b(inc|ltee|ltd|enr|senc|corp|cie|coop|groupe|transports?|location|constructions?|entreprises?|services|distribution|industries|excavation)\b/i;
 
 /** « Julie Tremblay » oui, « TRANSPORT ABC » non : un prénom connu et aucun mot d'entreprise. */
 export function ressembleAPersonne(valeur: string): boolean {

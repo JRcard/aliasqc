@@ -9,7 +9,12 @@ describe('rapport 1 : le coffre ne contamine plus les fichiers suivants', () => 
   it('un mot seul mal classé dans un ancien coffre (sans marque « fiable ») n’est plus propagé', () => {
     const ancien = Coffre.depuisJSON({
       version: 1,
-      entrees: ['Date', 'Usine', 'TRANSPORT', 'Jean'].map((valeur, i) => ({ jeton: `[PERSONNE_${i + 1}]`, type: 'PERSONNE', valeur, canonique: valeur.toLowerCase() })),
+      entrees: ['Date', 'Usine', 'TRANSPORT', 'Jean'].map((valeur, i) => ({
+        jeton: `[PERSONNE_${i + 1}]`,
+        type: 'PERSONNE',
+        valeur,
+        canonique: valeur.toLowerCase(),
+      })),
     });
     const r = pose('Date requise. Usine syndiquée structure. TRANSPORT inclus.', { coffre: ancien });
     assert.equal(r.texte, 'Date requise. Usine syndiquée structure. TRANSPORT inclus.');
@@ -49,7 +54,10 @@ describe('rapport 2 : bords des mots', () => {
   it('« Jean » ne coupe pas « Lac-Saint-Jean »', () => {
     const coffre = new Coffre();
     pose('Signé par Jean Tremblay.', { coffre });
-    assert.equal(pose('Usine du Lac-Saint-Jean. Jean est parti.', { coffre }).texte, 'Usine du Lac-Saint-Jean. [PERSONNE_2] est parti.');
+    assert.equal(
+      pose('Usine du Lac-Saint-Jean. Jean est parti.', { coffre }).texte,
+      'Usine du Lac-Saint-Jean. [PERSONNE_2] est parti.',
+    );
   });
 
   it('la propagation ne coupe pas non plus avant un tiret', () => {
@@ -69,29 +77,44 @@ describe('rapport 3 : les nombres restent intacts', () => {
 
   it('colonne d’identifiants (« # Fact », « # Trans. ») : ni téléphone ni carte', () => {
     assert.deepEqual(types('# Fact\t# Trans.\tMontant\n4185551234\t4111111111111111\t12,50'), []);
-    assert.deepEqual(types('Nom\tTéléphone\nMarc Gagnon\t4185551234'), ['PERSONNE:Marc Gagnon', 'TELEPHONE:4185551234']);
+    assert.deepEqual(types('Nom\tTéléphone\nMarc Gagnon\t4185551234'), [
+      'PERSONNE:Marc Gagnon',
+      'TELEPHONE:4185551234',
+    ]);
   });
 });
 
 describe('organisations', () => {
   it('forme juridique', () => {
-    assert.deepEqual(types('Facturé à Vexo-T inc., 1250 rue des Érables.'), ['ORGANISATION:Vexo-T inc.', 'ADRESSE:1250 rue des Érables']);
+    assert.deepEqual(types('Facturé à Vexo-T inc., 1250 rue des Érables.'), [
+      'ORGANISATION:Vexo-T inc.',
+      'ADRESSE:1250 rue des Érables',
+    ]);
     assert.deepEqual(types('9123-4567 Québec inc. paiera.'), ['ORGANISATION:9123-4567 Québec inc.']);
     assert.deepEqual(types('Transport des Monts ltée'), ['ORGANISATION:Transport des Monts ltée']);
   });
 
   it('nom commençant par un mot d’entreprise', () => {
-    assert.deepEqual(types('Location Gagnon et TRANSPORT ABC'), ['ORGANISATION:Location Gagnon', 'ORGANISATION:TRANSPORT ABC']);
+    assert.deepEqual(types('Location Gagnon et TRANSPORT ABC'), [
+      'ORGANISATION:Location Gagnon',
+      'ORGANISATION:TRANSPORT ABC',
+    ]);
     assert.deepEqual(types('Location requise'), []);
     assert.deepEqual(types('Pavage Roy et Fils'), ['ORGANISATION:Pavage Roy et Fils']);
   });
 
   it('colonne Client : entreprise ou personne selon le contenu', () => {
-    assert.deepEqual(types('Client\tMontant\nTRANSPORT ABC\t10\nJulie Tremblay\t20'), ['ORGANISATION:TRANSPORT ABC', 'PERSONNE:Julie Tremblay']);
+    assert.deepEqual(types('Client\tMontant\nTRANSPORT ABC\t10\nJulie Tremblay\t20'), [
+      'ORGANISATION:TRANSPORT ABC',
+      'PERSONNE:Julie Tremblay',
+    ]);
   });
 
   it('même entreprise, même jeton, avec ou sans forme juridique', () => {
-    assert.equal(pose('Vexo-T inc. a payé. Merci à Vexo-T.').texte, '[ORGANISATION_1] a payé. Merci à [ORGANISATION_1].');
+    assert.equal(
+      pose('Vexo-T inc. a payé. Merci à Vexo-T.').texte,
+      '[ORGANISATION_1] a payé. Merci à [ORGANISATION_1].',
+    );
   });
 });
 
@@ -104,6 +127,9 @@ describe('matricules', () => {
   it('propagés aux autres documents, et appris par leur forme', () => {
     const coffre = new Coffre();
     pose('Matricule\tHeures\nBAR017\t1\nGAG002\t2\nROY113\t3', { coffre });
-    assert.equal(pose('Régie : BAR017 et LAV555, mais pas TPS ni A1.', { coffre }).texte, 'Régie : [MATRICULE_1] et [MATRICULE_4], mais pas TPS ni A1.');
+    assert.equal(
+      pose('Régie : BAR017 et LAV555, mais pas TPS ni A1.', { coffre }).texte,
+      'Régie : [MATRICULE_1] et [MATRICULE_4], mais pas TPS ni A1.',
+    );
   });
 });

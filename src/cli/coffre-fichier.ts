@@ -1,5 +1,18 @@
 import { randomBytes } from 'node:crypto';
-import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeSync } from 'node:fs';
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  writeSync,
+} from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Coffre } from '../core/index.ts';
@@ -110,7 +123,9 @@ export function avecVerrou<T>(chemin: string, travail: () => T): T {
         continue;
       }
       if (Date.now() - debut > ATTENTE_MAX) {
-        throw new Error(`coffre occupé par un autre processus depuis plus de ${ATTENTE_MAX / 1000} s (${verrou}). Si aucune commande voile ne tourne, supprimez ce fichier.`);
+        throw new Error(
+          `coffre occupé par un autre processus depuis plus de ${ATTENTE_MAX / 1000} s (${verrou}). Si aucune commande voile ne tourne, supprimez ce fichier.`,
+        );
       }
       pause(Math.min(10 * (essai + 1), 200));
     }

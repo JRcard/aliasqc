@@ -20,7 +20,10 @@ const options = { coffre: join(temp, 'coffre.json'), version: 'test', modele: fa
 
 let id = 0;
 async function lire(args: Record<string, unknown>) {
-  const r = (await traiterMessage({ jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name: 'lire', arguments: args } }, options)) as {
+  const r = (await traiterMessage(
+    { jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name: 'lire', arguments: args } },
+    options,
+  )) as {
     result: { content: { text: string }[]; isError?: boolean };
   };
   return { texte: r.result.content[0]?.text ?? '', erreur: r.result.isError ?? false };
@@ -28,7 +31,11 @@ async function lire(args: Record<string, unknown>) {
 
 describe('Excel : feuilles nettoyées', () => {
   it('retire colonnes vides à droite, lignes vides à la fin, et fusionne les lignes vides', () => {
-    assert.deepEqual(nettoyerFeuille([['a', 'b', '', ''], ['', '', ''], ['', ''], ['c'], [''], ['', '']]), ['a\tb', '', 'c']);
+    assert.deepEqual(nettoyerFeuille([['a', 'b', '', ''], ['', '', ''], ['', ''], ['c'], [''], ['', '']]), [
+      'a\tb',
+      '',
+      'c',
+    ]);
   });
 });
 
@@ -56,7 +63,15 @@ describe('lecture par morceaux', () => {
   });
 
   it('lignes vides ou à zéro omises, numérotation conservée, option pour les inclure', () => {
-    const t = ['## Feuille : Sommaire', 'Projet\tHeures\tMontant', 'A\t8\t100', '\t0\t0,00', '\t0\t0', 'B\t2\t-', '\t\t'].join('\n');
+    const t = [
+      '## Feuille : Sommaire',
+      'Projet\tHeures\tMontant',
+      'A\t8\t100',
+      '\t0\t0,00',
+      '\t0\t0',
+      'B\t2\t-',
+      '\t\t',
+    ].join('\n');
     const r = extraire(t);
     assert.equal(r.texte, '## Feuille : Sommaire\nProjet\tHeures\tMontant\nA\t8\t100\nB\t2\t-');
     assert.match(r.notes.join(' '), /3 ligne\(s\) vide\(s\) ou à zéro omise\(s\) \(lignes 4 à 5, 7\)/);
@@ -71,7 +86,10 @@ describe('lecture par morceaux', () => {
   });
 
   it('outil lire : gros classeur lu par morceaux, mêmes jetons d’un morceau à l’autre', async () => {
-    const lignes = [['Employé', 'Heures'], ...Array.from({ length: 5000 }, (_, i) => [i % 2 ? 'Marc Gagnon' : 'Julie Tremblay', String(i)])];
+    const lignes = [
+      ['Employé', 'Heures'],
+      ...Array.from({ length: 5000 }, (_, i) => [i % 2 ? 'Marc Gagnon' : 'Julie Tremblay', String(i)]),
+    ];
     const chemin = join(temp, 'gros.xlsx');
     writeFileSync(chemin, xlsx('Paie', lignes));
     const premier = await lire({ chemin });
@@ -118,7 +136,8 @@ describe('voile coffre (ligne de commande)', () => {
   const cli = join(racine, 'src', 'cli', 'index.ts');
   const coffre = join(temp, 'coffre-cli.json');
   const env = { ...process.env, VOILE_MODELE: '0', VOILE_JAMAIS: join(temp, 'jamais.txt') };
-  const voile = (args: string[], input?: string) => spawnSync(process.execPath, [cli, ...args, '--coffre', coffre], { input, encoding: 'utf8', env });
+  const voile = (args: string[], input?: string) =>
+    spawnSync(process.execPath, [cli, ...args, '--coffre', coffre], { input, encoding: 'utf8', env });
 
   it('liste n’affiche que des aperçus, retirer --jamais retire et ajoute à la liste', () => {
     voile(['pose'], 'Mme Tremblay et M. Paul Roy');
@@ -135,7 +154,13 @@ describe('voile coffre (ligne de commande)', () => {
 
   it('scan lit aussi les documents (Excel)', () => {
     const chemin = join(temp, 'scan.xlsx');
-    writeFileSync(chemin, xlsx('Clients', [['Client', 'Courriel'], ['Julie Tremblay', 'julie@exemple.ca']]));
+    writeFileSync(
+      chemin,
+      xlsx('Clients', [
+        ['Client', 'Courriel'],
+        ['Julie Tremblay', 'julie@exemple.ca'],
+      ]),
+    );
     const r = voile(['scan', chemin]);
     assert.equal(r.status, 1, r.stderr);
     assert.match(r.stdout, /PERSONNE/);

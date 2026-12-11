@@ -11,23 +11,49 @@ const P = (word: string, score = 0.95) => ({ word, entity: 'I-PER', score });
 describe('modèle : réalignement des morceaux', () => {
   it('regroupe les morceaux d’un nom et retrouve sa position', () => {
     const texte = 'Bonjour, je suis Julie Lévesque et Mme Tremblay-Côté.';
-    const jetons = [O('Bonjour'), O(','), O('je'), O('suis'), P('Julie'), P('L'), P('év'), P('esque'), O('et'), O('Mme'), P('Tremblay'), P('-'), P('C'), P('ôt'), P('é'), O('.')];
+    const jetons = [
+      O('Bonjour'),
+      O(','),
+      O('je'),
+      O('suis'),
+      P('Julie'),
+      P('L'),
+      P('év'),
+      P('esque'),
+      O('et'),
+      O('Mme'),
+      P('Tremblay'),
+      P('-'),
+      P('C'),
+      P('ôt'),
+      P('é'),
+      O('.'),
+    ];
     assert.deepEqual(
       entitesDepuisJetons(texte, jetons).map((e) => [e.valeur, e.debut]),
-      [['Julie Lévesque', 17], ['Tremblay-Côté', 39]],
+      [
+        ['Julie Lévesque', 17],
+        ['Tremblay-Côté', 39],
+      ],
     );
   });
 
   it('coupe aux tabulations et aux fins de ligne (lignes d’un tableau)', () => {
     const texte = 'Marc Gagnon\t42\nNathalie Roy\t38';
     const jetons = [P('Marc'), P('Gagnon'), O('42'), P('Nathalie'), P('Roy'), O('38')];
-    assert.deepEqual(entitesDepuisJetons(texte, jetons).map((e) => e.valeur), ['Marc Gagnon', 'Nathalie Roy']);
+    assert.deepEqual(
+      entitesDepuisJetons(texte, jetons).map((e) => e.valeur),
+      ['Marc Gagnon', 'Nathalie Roy'],
+    );
   });
 
   it('une lettre sautée par le modèle ne coupe pas le nom', () => {
     const texte = 'par Brzęczyszczykiewicz.';
     const jetons = [O('par'), P('Brz'), P('c'), P('zy'), P('szczykiewicz'), O('.')];
-    assert.deepEqual(entitesDepuisJetons(texte, jetons).map((e) => e.valeur), ['Brzęczyszczykiewicz']);
+    assert.deepEqual(
+      entitesDepuisJetons(texte, jetons).map((e) => e.valeur),
+      ['Brzęczyszczykiewicz'],
+    );
   });
 
   it('ignore les scores faibles et applique le décalage du bloc', () => {
@@ -50,24 +76,28 @@ describe('modèle : découpage en blocs', () => {
 
 const modeleEnCache = existsSync(join(dossierModeles(), ...MODELE.split('/')));
 
-describe('modèle : vrai modèle CamemBERT-NER', { skip: !modeleEnCache && 'modèle absent (voile modele pour le télécharger)' }, () => {
-  it('trouve les noms dans le texte libre, y compris hors dictionnaire', async () => {
-    const texte = 'Le dossier de Wojciech Brzęczyszczykiewicz a été transmis par Kateri Tekakwitha.';
-    const noms = (await detecterPersonnes(texte, { telecharger: false })).map((e) => e.valeur);
-    assert.ok(noms.includes('Wojciech Brzęczyszczykiewicz'), noms.join(', '));
-    assert.ok(noms.includes('Kateri Tekakwitha'), noms.join(', '));
-  });
+describe(
+  'modèle : vrai modèle CamemBERT-NER',
+  { skip: !modeleEnCache && 'modèle absent (voile modele pour le télécharger)' },
+  () => {
+    it('trouve les noms dans le texte libre, y compris hors dictionnaire', async () => {
+      const texte = 'Le dossier de Wojciech Brzęczyszczykiewicz a été transmis par Kateri Tekakwitha.';
+      const noms = (await detecterPersonnes(texte, { telecharger: false })).map((e) => e.valeur);
+      assert.ok(noms.includes('Wojciech Brzęczyszczykiewicz'), noms.join(', '));
+      assert.ok(noms.includes('Kateri Tekakwitha'), noms.join(', '));
+    });
 
-  it('un long texte est entièrement analysé (blocs)', async () => {
-    const texte = 'Rapport signé par Wojciech Kowalski. '.repeat(150);
-    const entites = await detecterPersonnes(texte, { telecharger: false });
-    assert.equal(entites.length, 150);
-  });
+    it('un long texte est entièrement analysé (blocs)', async () => {
+      const texte = 'Rapport signé par Wojciech Kowalski. '.repeat(150);
+      const entites = await detecterPersonnes(texte, { telecharger: false });
+      assert.equal(entites.length, 150);
+    });
 
-  it('combiné au niveau 1 : tout est masqué, les montants restent', async () => {
-    const texte = 'Employé\tBrut\nWojciech Kowalski\t1221,88\n\nApprouvé par Kateri Tekakwitha.';
-    const supplementaires = await detecterPersonnes(texte, { telecharger: false });
-    const r = pose(texte, { coffre: new Coffre(), supplementaires });
-    assert.equal(r.texte, 'Employé\tBrut\n[PERSONNE_1]\t1221,88\n\nApprouvé par [PERSONNE_2].');
-  });
-});
+    it('combiné au niveau 1 : tout est masqué, les montants restent', async () => {
+      const texte = 'Employé\tBrut\nWojciech Kowalski\t1221,88\n\nApprouvé par Kateri Tekakwitha.';
+      const supplementaires = await detecterPersonnes(texte, { telecharger: false });
+      const r = pose(texte, { coffre: new Coffre(), supplementaires });
+      assert.equal(r.texte, 'Employé\tBrut\n[PERSONNE_1]\t1221,88\n\nApprouvé par [PERSONNE_2].');
+    });
+  },
+);

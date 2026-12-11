@@ -11,10 +11,52 @@ const variantes = (mots: string[]) =>
     .join('|');
 
 const VOIES = variantes([
-  'rue', 'avenue', 'av.', 'ave.', 'boulevard', 'boul.', 'bd.', 'chemin', 'ch.', 'route', 'rte.', 'rang', 'montée', 'place', 'pl.',
-  'croissant', 'côte', 'allée', 'impasse', 'promenade', 'terrasse', 'carré', 'ruelle', 'sentier', 'voie', 'cours', 'parc', 'quai', 'square',
+  'rue',
+  'avenue',
+  'av.',
+  'ave.',
+  'boulevard',
+  'boul.',
+  'bd.',
+  'chemin',
+  'ch.',
+  'route',
+  'rte.',
+  'rang',
+  'montée',
+  'place',
+  'pl.',
+  'croissant',
+  'côte',
+  'allée',
+  'impasse',
+  'promenade',
+  'terrasse',
+  'carré',
+  'ruelle',
+  'sentier',
+  'voie',
+  'cours',
+  'parc',
+  'quai',
+  'square',
 ]);
-const VOIES_ANGLAISES = variantes(['street', 'st.', 'road', 'rd.', 'drive', 'dr.', 'lane', 'ln.', 'court', 'ct.', 'crescent', 'cres.', 'way', 'blvd.']);
+const VOIES_ANGLAISES = variantes([
+  'street',
+  'st.',
+  'road',
+  'rd.',
+  'drive',
+  'dr.',
+  'lane',
+  'ln.',
+  'court',
+  'ct.',
+  'crescent',
+  'cres.',
+  'way',
+  'blvd.',
+]);
 const DIRECTION = variantes(['est', 'ouest', 'nord', 'sud', 'e.', 'o.', 'n.', 's.', 'east', 'west', 'north', 'south']);
 const UNITE = `(?:,?[ \\u00A0]*(?:${variantes(['app.', 'appartement', 'apt.', 'bureau', 'local', 'suite', 'unité', 'unit', 'porte'])}|#)[ \\u00A0]*[\\p{L}\\p{N}\\-]{1,6})?`;
 
@@ -77,7 +119,10 @@ function sansVille(texte: string, debut: number, fin: number): number {
  * puis d'une ville connue, d'une province ou d'un code postal sur la même ligne. Fréquent en OCR, où le mot
  * « boul. » ou « rue » est souvent mal lu ou perdu.
  */
-const SANS_VOIE_RE = new RegExp(`${AVANT}\\d{1,6}[A-Za-z]?,[ \\u00A0]+(?:${MOT_RUE})(?:[ \\u00A0]+(?:${MOT_RUE})){0,3}`, 'gu');
+const SANS_VOIE_RE = new RegExp(
+  `${AVANT}\\d{1,6}[A-Za-z]?,[ \\u00A0]+(?:${MOT_RUE})(?:[ \\u00A0]+(?:${MOT_RUE})){0,3}`,
+  'gu',
+);
 const PROVINCE = /^(?:qc|québec|quebec|on|ontario|nb)(?![\p{L}])/iu;
 const CODE_POSTAL = /^[A-Za-z]\d[A-Za-z][ \u00A0-]?\d[A-Za-z]\d(?![\p{L}\p{N}])/u;
 
@@ -109,7 +154,13 @@ function sansVoie(texte: string): Entite[] {
     for (const fin of fins) {
       // Le lieu peut aussi commencer la ligne suivante (adresse sur deux lignes).
       const finLigne = texte.indexOf('\n', fin);
-      const ligneSuivante = finLigne === -1 ? '' : texte.slice(finLigne + 1, texte.indexOf('\n', finLigne + 1) === -1 ? texte.length : texte.indexOf('\n', finLigne + 1));
+      const ligneSuivante =
+        finLigne === -1
+          ? ''
+          : texte.slice(
+              finLigne + 1,
+              texte.indexOf('\n', finLigne + 1) === -1 ? texte.length : texte.indexOf('\n', finLigne + 1),
+            );
       const reste = texte.slice(fin, finLigne === -1 ? texte.length : finLigne);
       const apres = reste.trim() === '' && ligneSuivante ? ` ${ligneSuivante}` : reste;
       const rue = texte.slice(m.index, fin).replace(/^[^,]*,[ \u00A0]+/, '');
@@ -137,7 +188,8 @@ export const adresses: Detecteur = {
     trouvees.push(...sansVoie(texte));
     for (const c of cellulesDeTableaux(texte)) {
       const valeur = texte.slice(c.debut, c.fin);
-      if (estEnteteAdresse(c.entete) && /[\p{L}\p{N}]/u.test(valeur) && !estJamais(valeur)) trouvees.push(entiteAdresse(texte, c.debut, c.fin, 'colonne'));
+      if (estEnteteAdresse(c.entete) && /[\p{L}\p{N}]/u.test(valeur) && !estJamais(valeur))
+        trouvees.push(entiteAdresse(texte, c.debut, c.fin, 'colonne'));
     }
     return trouvees;
   },

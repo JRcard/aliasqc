@@ -52,7 +52,8 @@ function role(partie: string, complet: string): RoleLie | undefined {
  */
 function liens(entites: readonly Entite[]): Map<Entite, { parent: Entite; role: RoleLie }> {
   const complets = new Map<string, Entite>(); // une personne par forme canonique
-  for (const e of entites) if (e.type === 'PERSONNE' && mots(e.valeur).length >= 2 && !complets.has(e.canonique)) complets.set(e.canonique, e);
+  for (const e of entites)
+    if (e.type === 'PERSONNE' && mots(e.valeur).length >= 2 && !complets.has(e.canonique)) complets.set(e.canonique, e);
   const res = new Map<Entite, { parent: Entite; role: RoleLie }>();
   if (complets.size === 0) return res;
   for (const e of entites) {

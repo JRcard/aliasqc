@@ -48,7 +48,8 @@ describe('numéros techniques : ni NAS ni matricule', () => {
 describe('lignes de catalogue : pas de noms dans les descriptions', () => {
   it('libellé bilingue en majuscules : rien n’est voilé ni gardé dans le coffre', () => {
     const coffre = new Coffre();
-    const t = 'Description\tQté\nVERIN JACK PLAT / FLAT BODY JACK HYDRAULIC\t2.00 UN\nCOUTEAU LAME PLAT RÉTRACTABLE\t1.00 UN';
+    const t =
+      'Description\tQté\nVERIN JACK PLAT / FLAT BODY JACK HYDRAULIC\t2.00 UN\nCOUTEAU LAME PLAT RÉTRACTABLE\t1.00 UN';
     assert.equal(voile(t, coffre), normaliser(t));
     assert.deepEqual(coffre.connus(), []);
   });
@@ -86,9 +87,20 @@ describe('grille de taux (OCR)', () => {
   it('« Pipefitter Foreman » d’un ancien coffre n’est plus propagé', () => {
     const coffre = Coffre.depuisJSON({
       version: 1,
-      entrees: [{ jeton: '[PERSONNE_94]', type: 'PERSONNE', valeur: 'Pipefitter Foreman', canonique: 'pipefitter foreman', fiable: true }],
+      entrees: [
+        {
+          jeton: '[PERSONNE_94]',
+          type: 'PERSONNE',
+          valeur: 'Pipefitter Foreman',
+          canonique: 'pipefitter foreman',
+          fiable: true,
+        },
+      ],
     });
-    assert.equal(voile('Contremaître Tuvauteur  Pipefitter Foreman', coffre), 'Contremaître Tuvauteur  Pipefitter Foreman');
+    assert.equal(
+      voile('Contremaître Tuvauteur  Pipefitter Foreman', coffre),
+      'Contremaître Tuvauteur  Pipefitter Foreman',
+    );
   });
 
   it('sigles de métier identiques en français et en anglais', () => {
@@ -103,16 +115,25 @@ describe('grille de taux (OCR)', () => {
   });
 
   it('pas d’approximation hors des pages d’OCR', () => {
-    assert.deepEqual(types('Groupe Vexo-T inc. et Groune Vexo-T').filter((x) => x.includes('Groune')), []);
+    assert.deepEqual(
+      types('Groupe Vexo-T inc. et Groune Vexo-T').filter((x) => x.includes('Groune')),
+      [],
+    );
   });
 
   it('adresse sans mot de voie, suivie d’une ville : voilée en entier', () => {
     assert.deepEqual(types('4536, L-F Tremblay, Saguenay'), ['ADRESSE:4536, L-F Tremblay']);
-    assert.deepEqual(types('Siège : 4536, Laflèche Est (Québec) G7H 1A1').filter((x) => x.startsWith('ADRESSE')), ['ADRESSE:4536, Laflèche Est']);
+    assert.deepEqual(
+      types('Siège : 4536, Laflèche Est (Québec) G7H 1A1').filter((x) => x.startsWith('ADRESSE')),
+      ['ADRESSE:4536, Laflèche Est'],
+    );
   });
 
   it('un montant suivi d’un nom n’est pas une adresse', () => {
-    assert.deepEqual(types('Total 1250, Julie Tremblay').filter((x) => x.startsWith('ADRESSE')), []);
+    assert.deepEqual(
+      types('Total 1250, Julie Tremblay').filter((x) => x.startsWith('ADRESSE')),
+      [],
+    );
   });
 });
 
@@ -120,9 +141,12 @@ describe('texte déjà voilé', () => {
   it('l’en-tête des copies et les jetons existants ne sont jamais re-voilés', () => {
     const coffre = Coffre.depuisJSON({
       version: 1,
-      entrees: [{ jeton: '[PERSONNE_1]', type: 'PERSONNE', valeur: 'Copie Gagnon', canonique: 'copie gagnon', fiable: true }],
+      entrees: [
+        { jeton: '[PERSONNE_1]', type: 'PERSONNE', valeur: 'Copie Gagnon', canonique: 'copie gagnon', fiable: true },
+      ],
     });
-    const t = '<!-- Copie voilée par voile ; les jetons comme [PERSONNE_1] remplacent les renseignements personnels. -->\n\nBonjour [PERSONNE_2].';
+    const t =
+      '<!-- Copie voilée par voile ; les jetons comme [PERSONNE_1] remplacent les renseignements personnels. -->\n\nBonjour [PERSONNE_2].';
     assert.equal(voile(t, coffre), t);
   });
 });
@@ -145,9 +169,19 @@ describe('deuxième revue', () => {
   it('un lieu appris devant une distance reste en clair ailleurs dans la même colonne', () => {
     const coffre = Coffre.depuisJSON({
       version: 1,
-      entrees: [{ jeton: '[PERSONNE_216]', type: 'PERSONNE', valeur: 'KRUGER', canonique: 'kruger', fiable: true, source: 'prenom-nom' }],
+      entrees: [
+        {
+          jeton: '[PERSONNE_216]',
+          type: 'PERSONNE',
+          valeur: 'KRUGER',
+          canonique: 'kruger',
+          fiable: true,
+          source: 'prenom-nom',
+        },
+      ],
     });
-    const t = 'Note\tTaux\nTR - KRUGER 35 KM / LATUQUE 160 KM\t1\nSHERBROOKE KRUGER 157 KM RAYONIER 703 km\t2\nBUS ST APOLINNAIRE EST ENTRE LEVIS ET KRUGER\t3';
+    const t =
+      'Note\tTaux\nTR - KRUGER 35 KM / LATUQUE 160 KM\t1\nSHERBROOKE KRUGER 157 KM RAYONIER 703 km\t2\nBUS ST APOLINNAIRE EST ENTRE LEVIS ET KRUGER\t3';
     assert.equal(voile(t, coffre), t);
   });
 
@@ -168,16 +202,30 @@ describe('deuxième revue', () => {
   it('« mot mal lu + métier » d’un ancien coffre n’est plus propagé', () => {
     const coffre = Coffre.depuisJSON({
       version: 1,
-      entrees: [{ jeton: '[PERSONNE_94]', type: 'PERSONNE', valeur: 'Pinfit Foreman', canonique: 'pinfit foreman', fiable: true }],
+      entrees: [
+        {
+          jeton: '[PERSONNE_94]',
+          type: 'PERSONNE',
+          valeur: 'Pinfit Foreman',
+          canonique: 'pinfit foreman',
+          fiable: true,
+        },
+      ],
     });
     assert.equal(voile('Contremaître Tuvauteur  Pinfit Foreman', coffre), 'Contremaître Tuvauteur  Pinfit Foreman');
   });
 
   it('adresse avec initiales de voie, sans ville sur la ligne', () => {
-    assert.deepEqual(types('4536, L-F Laurent').filter((x) => x.startsWith('ADRESSE')), ['ADRESSE:4536, L-F Laurent']);
+    assert.deepEqual(
+      types('4536, L-F Laurent').filter((x) => x.startsWith('ADRESSE')),
+      ['ADRESSE:4536, L-F Laurent'],
+    );
   });
 
   it('adresse dont la ville est sur la ligne suivante', () => {
-    assert.deepEqual(types('Siège : 88, Laurent Est\nSaguenay (Québec)').filter((x) => x.startsWith('ADRESSE')), ['ADRESSE:88, Laurent Est']);
+    assert.deepEqual(
+      types('Siège : 88, Laurent Est\nSaguenay (Québec)').filter((x) => x.startsWith('ADRESSE')),
+      ['ADRESSE:88, Laurent Est'],
+    );
   });
 });

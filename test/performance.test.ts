@@ -12,7 +12,8 @@ describe('propagation : une seule lecture du texte', () => {
   it('8 000 lignes de noms et un coffre de 5 000 entrées : quelques secondes au plus (plus de 20 s avant)', () => {
     const prenoms = ['Julie', 'Marc', 'Nathalie', 'Luc', 'Sophie', 'Pierre', 'Chantal', 'Martin'];
     const coffre = new Coffre();
-    for (let i = 0; i < 5000; i++) coffre.jetonPour('PERSONNE', `${prenoms[i % 8]} Ailleurs${i}`, `ailleurs ${i}`, true, 'colonne');
+    for (let i = 0; i < 5000; i++)
+      coffre.jetonPour('PERSONNE', `${prenoms[i % 8]} Ailleurs${i}`, `ailleurs ${i}`, true, 'colonne');
     const lignes = Array.from({ length: 8000 }, (_, i) => `${prenoms[i % 8]} Famille${i}\t${i % 40}\tSoudeur`);
     const debut = performance.now();
     const r = pose(`Employé\tHeures\tMétier\n${lignes.join('\n')}`, { coffre });
@@ -24,7 +25,8 @@ describe('propagation : une seule lecture du texte', () => {
 
 describe('le modèle ne lit que ce qui peut contenir un nom', () => {
   it('efface en-têtes et cellules ordinaires, garde le texte libre et les notes, positions inchangées', () => {
-    const t = 'Rapport de Julie Tremblay\nEmployé\tMétier\tNotes\nMarc Gagnon\tSoudeur\tApprouvé par Kateri Tekakwitha\nLuc Roy\tForeman\t';
+    const t =
+      'Rapport de Julie Tremblay\nEmployé\tMétier\tNotes\nMarc Gagnon\tSoudeur\tApprouvé par Kateri Tekakwitha\nLuc Roy\tForeman\t';
     const m = pourLeModele(t);
     assert.equal(m.length, t.length);
     assert.match(m, /^Rapport de Julie Tremblay\n/);
@@ -48,7 +50,12 @@ describe('lectures simultanées', () => {
     });
     const options = { coffre, version: 't', modele: false };
     const reponses = await Promise.all(
-      chemins.map((chemin, id) => traiterMessage({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'lire', arguments: { chemin } } }, options)),
+      chemins.map((chemin, id) =>
+        traiterMessage(
+          { jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'lire', arguments: { chemin } } },
+          options,
+        ),
+      ),
     );
     assert.equal(reponses.length, 4);
     const entrees = JSON.parse(readFileSync(coffre, 'utf8')).entrees as { jeton: string; valeur: string }[];

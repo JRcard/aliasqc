@@ -16,7 +16,17 @@ export { luhn } from './luhn.ts';
 export { parRegex } from './outils.ts';
 
 /** Identifiants à format fixe (sans les noms) : rapides et presque sans faux positifs. */
-export const IDENTIFIANTS: readonly Detecteur[] = [courriel, carteCredit, ramq, nas, nasAvecMotCle, telephone, telephoneAvecMotCle, codePostal, adresses];
+export const IDENTIFIANTS: readonly Detecteur[] = [
+  courriel,
+  carteCredit,
+  ramq,
+  nas,
+  nasAvecMotCle,
+  telephone,
+  telephoneAvecMotCle,
+  codePostal,
+  adresses,
+];
 
 /** L'ordre sert à départager deux entités de même longueur au même endroit. */
 export const DETECTEURS: readonly Detecteur[] = [...IDENTIFIANTS, matricules, organisations, personnes];

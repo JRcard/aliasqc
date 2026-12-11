@@ -14,7 +14,10 @@ const options = { coffre: join(temp, 'coffre.json'), version: 'test', modele: fa
 
 let id = 0;
 async function outil(name: string, args: Record<string, string>) {
-  const r = (await traiterMessage({ jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name, arguments: args } }, options)) as {
+  const r = (await traiterMessage(
+    { jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name, arguments: args } },
+    options,
+  )) as {
     result: { content: { text: string }[]; isError?: boolean };
   };
   return { texte: r.result.content[0]?.text ?? '', erreur: r.result.isError ?? false };
@@ -22,7 +25,10 @@ async function outil(name: string, args: Record<string, string>) {
 
 describe('MCP : protocole', () => {
   it('initialize renvoie les capacités et les instructions', async () => {
-    const r = (await traiterMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } }, options)) as {
+    const r = (await traiterMessage(
+      { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } },
+      options,
+    )) as {
       result: { protocolVersion: string; capabilities: object; instructions: string };
     };
     assert.equal(r.result.protocolVersion, '2025-06-18');
@@ -31,13 +37,20 @@ describe('MCP : protocole', () => {
   });
 
   it('tools/list expose lire, tableau et ecrire', async () => {
-    const r = (await traiterMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, options)) as { result: { tools: { name: string }[] } };
-    assert.deepEqual(r.result.tools.map((t) => t.name), ['lire', 'tableau', 'copier', 'ecrire']);
+    const r = (await traiterMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, options)) as {
+      result: { tools: { name: string }[] };
+    };
+    assert.deepEqual(
+      r.result.tools.map((t) => t.name),
+      ['lire', 'tableau', 'copier', 'ecrire'],
+    );
   });
 
   it('notification : aucune réponse ; méthode inconnue : erreur', async () => {
     assert.equal(await traiterMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }, options), undefined);
-    const r = (await traiterMessage({ jsonrpc: '2.0', id: 3, method: 'n/importe' }, options)) as { error: { code: number } };
+    const r = (await traiterMessage({ jsonrpc: '2.0', id: 3, method: 'n/importe' }, options)) as {
+      error: { code: number };
+    };
     assert.equal(r.error.code, -32601);
   });
 });
@@ -68,7 +81,13 @@ describe('MCP : lire', () => {
 
   it('Excel', async () => {
     const chemin = join(temp, 'clients.xlsx');
-    writeFileSync(chemin, xlsx('Clients', [['Nom', 'Téléphone', 'Code postal'], ['Julie', '418 555-0142', 'G1R 4P5']]));
+    writeFileSync(
+      chemin,
+      xlsx('Clients', [
+        ['Nom', 'Téléphone', 'Code postal'],
+        ['Julie', '418 555-0142', 'G1R 4P5'],
+      ]),
+    );
     const r = await outil('lire', { chemin });
     assert.equal(r.erreur, false, r.texte);
     assert.match(r.texte, /## Feuille : Clients/);
@@ -118,17 +137,37 @@ describe('MCP : ecrire', () => {
 describe('MCP : bout en bout sur l’entrée standard', () => {
   it('voile mcp répond ligne par ligne', () => {
     const messages = [
-      { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } } },
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } },
+      },
       { jsonrpc: '2.0', method: 'notifications/initialized' },
-      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'lire', arguments: { chemin: join(racine, 'fixtures', 'courriel-client.txt') } } },
+      {
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: { name: 'lire', arguments: { chemin: join(racine, 'fixtures', 'courriel-client.txt') } },
+      },
     ];
-    const r = spawnSync(process.execPath, [join(racine, 'src', 'cli', 'index.ts'), 'mcp', '--coffre', options.coffre, '--sans-modele'], {
-      input: messages.map((m) => JSON.stringify(m)).join('\n') + '\n',
-      encoding: 'utf8',
-    });
+    const r = spawnSync(
+      process.execPath,
+      [join(racine, 'src', 'cli', 'index.ts'), 'mcp', '--coffre', options.coffre, '--sans-modele'],
+      {
+        input: messages.map((m) => JSON.stringify(m)).join('\n') + '\n',
+        encoding: 'utf8',
+      },
+    );
     assert.equal(r.status, 0, r.stderr);
-    const reponses = r.stdout.trim().split('\n').map((l) => JSON.parse(l));
-    assert.deepEqual(reponses.map((x) => x.id), [1, 2]);
+    const reponses = r.stdout
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l));
+    assert.deepEqual(
+      reponses.map((x) => x.id),
+      [1, 2],
+    );
     assert.equal(reponses[0].result.serverInfo.name, 'voile');
     assert.match(reponses[1].result.content[0].text, /\[NAS_1\]/);
   });
@@ -146,6 +185,9 @@ describe('MCP : fichiers internes de voile', () => {
     assert.equal(ecriture.erreur, true);
     assert.equal(existsSync(dansVoile), false);
     assert.equal((await outil('ecrire', { chemin: `${options.coffre}.tmp`, contenu: 'x' })).erreur, true);
-    assert.equal((await outil('copier', { chemin: join(temp, 'source.txt'), vers: join(homedir(), '.voile', 'copies') })).erreur, true);
+    assert.equal(
+      (await outil('copier', { chemin: join(temp, 'source.txt'), vers: join(homedir(), '.voile', 'copies') })).erreur,
+      true,
+    );
   });
 });

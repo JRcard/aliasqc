@@ -14,7 +14,11 @@ export const matricules: Detecteur = {
   detecter(texte) {
     return cellulesDeTableaux(texte)
       .filter((c) => ENTETE_MATRICULE.test(c.entete))
-      .filter((c) => /^[\p{L}\p{N}][\p{L}\p{N}\-]{1,19}$/u.test(texte.slice(c.debut, c.fin)) && /\d/.test(texte.slice(c.debut, c.fin)))
+      .filter(
+        (c) =>
+          /^[\p{L}\p{N}][\p{L}\p{N}\-]{1,19}$/u.test(texte.slice(c.debut, c.fin)) &&
+          /\d/.test(texte.slice(c.debut, c.fin)),
+      )
       .map((c) => entiteMatricule(texte, c.debut, c.fin));
   },
 };
@@ -35,7 +39,9 @@ export function matriculesParForme(texte: string, connus: Iterable<string>): Ent
   const trouvees: Entite[] = [];
   for (const [f, n] of parForme) {
     if (n < 3) continue;
-    const motif = [...f].map((c) => (c === 'L' ? '\\p{Lu}' : c === 'D' ? '\\d' : c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('');
+    const motif = [...f]
+      .map((c) => (c === 'L' ? '\\p{Lu}' : c === 'D' ? '\\d' : c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+      .join('');
     for (const m of texte.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${motif}(?![\\p{L}\\p{N}])`, 'gu'))) {
       trouvees.push(entiteMatricule(texte, m.index, m.index + m[0].length, 'forme'));
     }

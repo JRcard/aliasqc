@@ -6,9 +6,18 @@ import type { Entite } from '../src/core/index.ts';
 
 const modele = (texte: string, valeur: string, fiable = false): Entite => {
   const debut = texte.indexOf(valeur);
-  return { type: 'PERSONNE', debut, fin: debut + valeur.length, valeur, canonique: canoniqueNom(valeur), fiable, source: 'modele' };
+  return {
+    type: 'PERSONNE',
+    debut,
+    fin: debut + valeur.length,
+    valeur,
+    canonique: canoniqueNom(valeur),
+    fiable,
+    source: 'modele',
+  };
 };
-const types = (texte: string, supplementaires: Entite[] = []) => detecter(normaliser(texte), { supplementaires }).map((e) => `${e.type}:${e.valeur}`);
+const types = (texte: string, supplementaires: Entite[] = []) =>
+  detecter(normaliser(texte), { supplementaires }).map((e) => `${e.type}:${e.valeur}`);
 
 describe('mot-clé explicite : détection tolérante (erreurs d’OCR)', () => {
   it('« Tél : (819) 155-0142 » est un téléphone, même avec un central en 1xx', () => {
@@ -29,16 +38,24 @@ describe('mot-clé explicite : détection tolérante (erreurs d’OCR)', () => {
 });
 
 describe('pages lues par OCR : le modèle ne devine plus de noms dans le bruit', () => {
-  const page = '--- page 1 (OCR) ---\nTAUX MDO 2026\nPipefiter Foreman 62,45 93,68\nAgent Securite 41,20\nGeneral Forman 66,10\n\n--- page 2 ---\nTexte normal.';
+  const page =
+    '--- page 1 (OCR) ---\nTAUX MDO 2026\nPipefiter Foreman 62,45 93,68\nAgent Securite 41,20\nGeneral Forman 66,10\n\n--- page 2 ---\nTexte normal.';
 
   it('métiers mal lus et mots isolés : rien n’est masqué', () => {
-    const sup = [modele(page, 'Pipefiter Foreman', true), modele(page, 'Securite'), modele(page, 'General Forman', true)];
+    const sup = [
+      modele(page, 'Pipefiter Foreman', true),
+      modele(page, 'Securite'),
+      modele(page, 'General Forman', true),
+    ];
     assert.deepEqual(types(page, sup), []);
   });
 
   it('un vrai nom dans une page OCR reste masqué (prénom connu, ou deux mots hors vocabulaire)', () => {
     const t = '--- page 1 (OCR) ---\nResponsable : Julie Tremblay\nContact : Nkechi Okonkwo';
-    assert.deepEqual(types(t, [modele(t, 'Nkechi Okonkwo', true)]), ['PERSONNE:Julie Tremblay', 'PERSONNE:Nkechi Okonkwo']);
+    assert.deepEqual(types(t, [modele(t, 'Nkechi Okonkwo', true)]), [
+      'PERSONNE:Julie Tremblay',
+      'PERSONNE:Nkechi Okonkwo',
+    ]);
   });
 
   it('hors OCR, un mot isolé du modèle reste masqué comme avant', () => {

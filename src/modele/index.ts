@@ -59,7 +59,8 @@ const SEUIL_FIABLE = 0.6;
 const SEUIL_ORGANISATION = 0.8;
 
 type Genre = 'PERSONNE' | 'ORGANISATION';
-const genre = (entity: string): Genre | undefined => (entity.endsWith('PER') ? 'PERSONNE' : entity.endsWith('ORG') ? 'ORGANISATION' : undefined);
+const genre = (entity: string): Genre | undefined =>
+  entity.endsWith('PER') ? 'PERSONNE' : entity.endsWith('ORG') ? 'ORGANISATION' : undefined;
 
 /**
  * Réaligne les morceaux rendus par le modèle sur le texte et regroupe les personnes et les organisations.

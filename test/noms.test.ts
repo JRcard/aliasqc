@@ -57,7 +57,11 @@ describe('noms : tableaux', () => {
 
 describe('noms : propagation', () => {
   it('toutes les occurrences, et le nom de famille seul, sans tenir compte des accents', () => {
-    assert.deepEqual(noms('Julie Lévesque a signé. LEVESQUE confirme. Lévesque aussi.'), ['Julie Lévesque', 'LEVESQUE', 'Lévesque']);
+    assert.deepEqual(noms('Julie Lévesque a signé. LEVESQUE confirme. Lévesque aussi.'), [
+      'Julie Lévesque',
+      'LEVESQUE',
+      'Lévesque',
+    ]);
   });
 
   it('noms tirés d’une adresse courriel', () => {
@@ -71,6 +75,9 @@ describe('noms : propagation', () => {
   });
 
   it('la même personne garde le même jeton', () => {
-    assert.equal(pose('Julie Tremblay, puis julie tremblay ? Non : Julie Tremblay.').texte, '[PERSONNE_1], puis julie tremblay ? Non : [PERSONNE_1].');
+    assert.equal(
+      pose('Julie Tremblay, puis julie tremblay ? Non : Julie Tremblay.').texte,
+      '[PERSONNE_1], puis julie tremblay ? Non : [PERSONNE_1].',
+    );
   });
 });

@@ -42,7 +42,8 @@ function lireReglages(chemin: string): Reglages {
  */
 export const REGLES_REFUS = ['Read(~/.voile/**)', 'Edit(~/.voile/**)', 'Bash(voile leve)', 'Bash(voile leve *)'];
 
-const estVoile = (commande: string) => /(^|[\s/\\])voile(\.js|\.ts)?["']?\s+hook\b|cli[/\\]index\.(js|ts)["']?\s+hook\b/.test(commande);
+const estVoile = (commande: string) =>
+  /(^|[\s/\\])voile(\.js|\.ts)?["']?\s+hook\b|cli[/\\]index\.(js|ts)["']?\s+hook\b/.test(commande);
 
 /** Retire tout ce que voile a ajouté (hooks, permission) ; supprime ce qui devient vide. */
 function retirer(reglages: Reglages): number {
@@ -141,7 +142,9 @@ export function desinstaller(o: Omit<OptionsInstallation, 'commande'>): Rapport 
     const reglages = lireReglages(o.reglages);
     const n = retirer(reglages);
     if (n > 0) ecrire(o.reglages, reglages);
-    rapport.lignes.push(n > 0 ? `${n} réglage(s) voile retiré(s) de ${o.reglages}` : `Rien de voile dans ${o.reglages}`);
+    rapport.lignes.push(
+      n > 0 ? `${n} réglage(s) voile retiré(s) de ${o.reglages}` : `Rien de voile dans ${o.reglages}`,
+    );
   }
   if (o.mcp) {
     const erreur = claudeMcp(['remove', '--scope', 'user', 'voile']);

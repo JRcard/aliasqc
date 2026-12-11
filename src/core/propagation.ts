@@ -115,7 +115,14 @@ export function propager(texte: string, connus: Iterable<Connu>, jamais?: Readon
     }
     if (type !== 'PERSONNE') continue;
     for (const partie of v.split(/[ ,]+/)) {
-      if (partie.length >= 3 && /^\p{Lu}/u.test(partie) && !estJamais(partie, jamais) && !estAmbigu(partie) && !ressembleAuVocabulaire(partie)) formes.set(partie, type);
+      if (
+        partie.length >= 3 &&
+        /^\p{Lu}/u.test(partie) &&
+        !estJamais(partie, jamais) &&
+        !estAmbigu(partie) &&
+        !ressembleAuVocabulaire(partie)
+      )
+        formes.set(partie, type);
     }
   }
   if (formes.size === 0) return [];
@@ -126,7 +133,14 @@ export function propager(texte: string, connus: Iterable<Connu>, jamais?: Readon
   for (const [forme, type] of formes) {
     const casse = type === 'MATRICULE';
     const plie = plier(forme);
-    const f: Forme = { type, forme, cible: casse ? plie : minuscules(plie), compose: /[\-\s]/.test(forme), ordre: ordre++, reprise: 0 };
+    const f: Forme = {
+      type,
+      forme,
+      cible: casse ? plie : minuscules(plie),
+      compose: /[\-\s]/.test(forme),
+      ordre: ordre++,
+      reprise: 0,
+    };
     const idx = casse ? index.casse : index.bas;
     const cle = f.cible.slice(0, 3);
     idx.set(cle, [...(idx.get(cle) ?? []), f]);
@@ -153,7 +167,8 @@ export function propager(texte: string, connus: Iterable<Connu>, jamais?: Readon
         if (!f.compose && suivant === '-' && LETTRE.test(a(plie, fin + 1))) continue;
         f.reprise = fin;
         if (f.type === 'MATRICULE') {
-          if (canoniqueMatricule(texte.slice(i, fin)) === canoniqueMatricule(f.forme)) trouvees.push({ e: entiteMatricule(texte, i, fin, 'propagation'), ordre: f.ordre });
+          if (canoniqueMatricule(texte.slice(i, fin)) === canoniqueMatricule(f.forme))
+            trouvees.push({ e: entiteMatricule(texte, i, fin, 'propagation'), ordre: f.ordre });
         } else if (MAJUSCULE_OU_CHIFFRE.test(texte[i]!)) {
           const e =
             f.type === 'ORGANISATION'

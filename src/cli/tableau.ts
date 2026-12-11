@@ -40,7 +40,8 @@ export function nombre(v: string): number {
   t = t.replace(/^\(|\)$/g, '');
   const virgule = t.lastIndexOf(',');
   const point = t.lastIndexOf('.');
-  if (virgule !== -1 && point !== -1) t = virgule > point ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
+  if (virgule !== -1 && point !== -1)
+    t = virgule > point ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
   else if (virgule !== -1) t = t.replace(/,(?=\d{3}(\D|$))(?=.*,)/g, '').replace(',', '.');
   if (!/^-?\d+(\.\d+)?$/.test(t)) return NaN;
   return (negatif ? -1 : 1) * Number(t);
@@ -87,7 +88,8 @@ function feuille(source: string, masque: string, nom: string | undefined, ligneE
   let fin = o.length;
   if (nom !== undefined) {
     const i = titres.find((t) => v[t]!.slice('## Feuille : '.length).trim().toLowerCase() === nom.trim().toLowerCase());
-    if (i === undefined) return `Feuille introuvable : « ${nom} ». Feuilles : ${titres.map((t) => v[t]!.slice(13)).join(', ') || '(aucune)'}.`;
+    if (i === undefined)
+      return `Feuille introuvable : « ${nom} ». Feuilles : ${titres.map((t) => v[t]!.slice(13)).join(', ') || '(aucune)'}.`;
     debut = i + 1;
     fin = titres.find((t) => t > i) ?? o.length;
   } else if (titres.length > 1) {
@@ -103,7 +105,13 @@ function feuille(source: string, masque: string, nom: string | undefined, ligneE
   const h = ligneEntete !== undefined ? ligneEntete - 1 : lignes.findIndex(estEntete);
   if (h < 0 || h >= lignes.length) return 'Aucune ligne d’en-tête trouvée ; précise « ligne_entete ».';
 
-  const res: Feuille = { origine: [], voile: [], numeros: [], entetes: lignes[h]!.map((c) => c.trim()), ligneEntete: h + 1 };
+  const res: Feuille = {
+    origine: [],
+    voile: [],
+    numeros: [],
+    entetes: lignes[h]!.map((c) => c.trim()),
+    ligneEntete: h + 1,
+  };
   for (let i = h + 1; i < lignes.length; i++) {
     if (lignes[i]!.every((c) => c.trim() === '')) continue;
     if (lignesVoile[i]!.length !== lignes[i]!.length) continue; // ne devrait pas arriver : un jeton ne traverse pas une cellule
@@ -124,11 +132,19 @@ function colonne(f: Feuille, nom: string): number | string {
   if (/^[A-Z]{1,3}$/.test(nom.trim())) {
     for (let i = 0; i < Math.max(f.entetes.length, 702); i++) if (lettreColonne(i) === nom.trim()) return i;
   }
-  return `Colonne introuvable ou ambiguë : « ${nom} ». Colonnes : ${f.entetes.map((e, i) => (e ? `${lettreColonne(i)}=${e}` : '')).filter(Boolean).join(', ')}.`;
+  return `Colonne introuvable ou ambiguë : « ${nom} ». Colonnes : ${f.entetes
+    .map((e, i) => (e ? `${lettreColonne(i)}=${e}` : ''))
+    .filter(Boolean)
+    .join(', ')}.`;
 }
 
 /** Calcule et met en forme le résultat (texte voilé seulement). */
-export function interrogerTableau(source: string, masque: string, coffre: Coffre, o: OptionsTableau): { texte: string; erreur?: string } {
+export function interrogerTableau(
+  source: string,
+  masque: string,
+  coffre: Coffre,
+  o: OptionsTableau,
+): { texte: string; erreur?: string } {
   const f = feuille(source, masque, o.feuille, o.ligneEntete);
   if (typeof f === 'string') return { texte: '', erreur: f };
   const limite = Math.min(Math.max(1, o.limite ?? 100), 500);
@@ -147,7 +163,11 @@ export function interrogerTableau(source: string, masque: string, coffre: Coffre
       const i = col(filtre.colonne);
       const op = filtre.op.trim().toLowerCase();
       const brute = filtre.valeur === undefined ? '' : String(filtre.valeur);
-      if (sensible(i) && !['vide', 'non_vide'].includes(op) && !(['=', '!='].includes(op) && JETON.test(brute) && brute.replace(/\[[A-Z][A-Z0-9_]*_\d+\]/g, '').trim() === '')) {
+      if (
+        sensible(i) &&
+        !['vide', 'non_vide'].includes(op) &&
+        !(['=', '!='].includes(op) && JETON.test(brute) && brute.replace(/\[[A-Z][A-Z0-9_]*_\d+\]/g, '').trim() === '')
+      ) {
         throw new Error(
           `La colonne « ${f.entetes[i]} » contient des renseignements voilés : on n'y filtre qu'avec « = » ou « != » et un jeton (ex. [PERSONNE_12]), ou avec « vide » / « non_vide ».`,
         );
@@ -176,7 +196,9 @@ export function interrogerTableau(source: string, masque: string, coffre: Coffre
           case 'non_vide':
             return cellule.trim() !== '';
           default:
-            throw new Error(`Opération de filtre inconnue : « ${filtre.op} » (=, !=, contient, >, >=, <, <=, vide, non_vide).`);
+            throw new Error(
+              `Opération de filtre inconnue : « ${filtre.op} » (=, !=, contient, >, >=, <, <=, vide, non_vide).`,
+            );
         }
       });
     }
@@ -185,9 +207,16 @@ export function interrogerTableau(source: string, masque: string, coffre: Coffre
 
     // Sans calcul : les lignes retenues, voilées.
     if (!o.calculs || o.calculs.length === 0) {
-      const cols = (o.colonnes ?? f.entetes).map((c, k) => (o.colonnes ? col(c) : k)).filter((i) => (f.entetes[i] ?? '') !== '' || o.colonnes);
-      const lignes = rangs.slice(0, limite).map((r) => [String(f.numeros[r]), ...cols.map((i) => f.voile[r]![i] ?? '')].join('\t'));
-      const suite = rangs.length > limite ? `\n[voile] ${rangs.length - limite} autre(s) ligne(s) ; augmente « limite » (max 500) ou ajoute des filtres.` : '';
+      const cols = (o.colonnes ?? f.entetes)
+        .map((c, k) => (o.colonnes ? col(c) : k))
+        .filter((i) => (f.entetes[i] ?? '') !== '' || o.colonnes);
+      const lignes = rangs
+        .slice(0, limite)
+        .map((r) => [String(f.numeros[r]), ...cols.map((i) => f.voile[r]![i] ?? '')].join('\t'));
+      const suite =
+        rangs.length > limite
+          ? `\n[voile] ${rangs.length - limite} autre(s) ligne(s) ; augmente « limite » (max 500) ou ajoute des filtres.`
+          : '';
       return { texte: `${entete}\n\nLigne\t${cols.map((i) => f.entetes[i]).join('\t')}\n${lignes.join('\n')}${suite}` };
     }
 
@@ -200,7 +229,10 @@ export function interrogerTableau(source: string, masque: string, coffre: Coffre
       g.rangs.push(r);
       parGroupe.set(k, g);
     }
-    const calculs = o.calculs.map((c) => ({ op: c.op.trim().toLowerCase(), i: c.colonne !== undefined ? col(c.colonne) : undefined }));
+    const calculs = o.calculs.map((c) => ({
+      op: c.op.trim().toLowerCase(),
+      i: c.colonne !== undefined ? col(c.colonne) : undefined,
+    }));
     const titres = calculs.map((c) => (c.i === undefined ? c.op : `${c.op}(${f.entetes[c.i]})`));
     const lignes = [...parGroupe.values()].slice(0, limite).map((g) => {
       const valeurs = calculs.map((c) => {
@@ -224,8 +256,13 @@ export function interrogerTableau(source: string, masque: string, coffre: Coffre
       });
       return [...g.libelle, ...valeurs].join('\t');
     });
-    const suite = parGroupe.size > limite ? `\n[voile] ${parGroupe.size - limite} autre(s) groupe(s) ; augmente « limite » ou ajoute des filtres.` : '';
-    return { texte: `${entete}\n\n${[...groupes.map((i) => f.entetes[i]), ...titres].join('\t')}\n${lignes.join('\n')}${suite}` };
+    const suite =
+      parGroupe.size > limite
+        ? `\n[voile] ${parGroupe.size - limite} autre(s) groupe(s) ; augmente « limite » ou ajoute des filtres.`
+        : '';
+    return {
+      texte: `${entete}\n\n${[...groupes.map((i) => f.entetes[i]), ...titres].join('\t')}\n${lignes.join('\n')}${suite}`,
+    };
   } catch (err) {
     return { texte: '', erreur: err instanceof Error ? err.message : String(err) };
   }

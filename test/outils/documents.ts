@@ -37,7 +37,9 @@ export function docx(lignes: string[]): Buffer {
       '[Content_Types].xml': strToU8(
         `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`,
       ),
-      '_rels/.rels': strToU8(`${XML}<Relationships xmlns="${RELS}"><Relationship Id="rId1" Type="${OFFICE}/officeDocument" Target="word/document.xml"/></Relationships>`),
+      '_rels/.rels': strToU8(
+        `${XML}<Relationships xmlns="${RELS}"><Relationship Id="rId1" Type="${OFFICE}/officeDocument" Target="word/document.xml"/></Relationships>`,
+      ),
       'word/document.xml': strToU8(
         `${XML}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${corps}</w:body></w:document>`,
       ),
@@ -62,14 +64,18 @@ export function xlsx(feuille: string, lignes: string[][]): Buffer {
       '[Content_Types].xml': strToU8(
         `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
       ),
-      '_rels/.rels': strToU8(`${XML}<Relationships xmlns="${RELS}"><Relationship Id="rId1" Type="${OFFICE}/officeDocument" Target="xl/workbook.xml"/></Relationships>`),
+      '_rels/.rels': strToU8(
+        `${XML}<Relationships xmlns="${RELS}"><Relationship Id="rId1" Type="${OFFICE}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+      ),
       'xl/workbook.xml': strToU8(
         `${XML}<workbook xmlns="${SS}" xmlns:r="${OFFICE}"><sheets><sheet name="${echapper(feuille)}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
       ),
       'xl/_rels/workbook.xml.rels': strToU8(
         `${XML}<Relationships xmlns="${RELS}"><Relationship Id="rId1" Type="${OFFICE}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
       ),
-      'xl/worksheets/sheet1.xml': strToU8(`${XML}<worksheet xmlns="${SS}"><sheetData>${donnees}</sheetData></worksheet>`),
+      'xl/worksheets/sheet1.xml': strToU8(
+        `${XML}<worksheet xmlns="${SS}"><sheetData>${donnees}</sheetData></worksheet>`,
+      ),
     }),
   );
 }
@@ -78,7 +84,12 @@ export function xlsx(feuille: string, lignes: string[][]): Buffer {
  * Classeur plus réaliste : textes partagés (comme Excel), styles, auteur, commentaire,
  * et une partie supplémentaire au choix (pour tester le filet de sécurité de « voile copie »).
  */
-export function xlsxComplet(o: { feuilles: { nom: string; lignes: (string | number)[][] }[]; auteur?: string; commentaire?: string; extra?: { nom: string; contenu: string } }): Buffer {
+export function xlsxComplet(o: {
+  feuilles: { nom: string; lignes: (string | number)[][] }[];
+  auteur?: string;
+  commentaire?: string;
+  extra?: { nom: string; contenu: string };
+}): Buffer {
   const SS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
   const partages: string[] = [];
   const indice = (t: string) => {
@@ -106,25 +117,37 @@ export function xlsxComplet(o: { feuilles: { nom: string; lignes: (string | numb
     '[Content_Types].xml': strToU8(
       `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${o.feuilles.map((_, k) => `<Override PartName="/xl/worksheets/sheet${k + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
     ),
-    '_rels/.rels': strToU8(`${XML}<Relationships xmlns="${RELS}"><Relationship Id="rId1" Type="${OFFICE}/officeDocument" Target="xl/workbook.xml"/></Relationships>`),
+    '_rels/.rels': strToU8(
+      `${XML}<Relationships xmlns="${RELS}"><Relationship Id="rId1" Type="${OFFICE}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    ),
     'xl/workbook.xml': strToU8(
       `${XML}<workbook xmlns="${SS}" xmlns:r="${OFFICE}"><sheets>${o.feuilles.map((f, k) => `<sheet name="${echapper(f.nom)}" sheetId="${k + 1}" r:id="rId${k + 1}"/>`).join('')}</sheets></workbook>`,
     ),
     'xl/_rels/workbook.xml.rels': strToU8(
       `${XML}<Relationships xmlns="${RELS}">${o.feuilles.map((_, k) => `<Relationship Id="rId${k + 1}" Type="${OFFICE}/worksheet" Target="worksheets/sheet${k + 1}.xml"/>`).join('')}<Relationship Id="rIdS" Type="${OFFICE}/sharedStrings" Target="sharedStrings.xml"/><Relationship Id="rIdT" Type="${OFFICE}/styles" Target="styles.xml"/></Relationships>`,
     ),
-    ...Object.fromEntries(feuilles.map((d, k) => [`xl/worksheets/sheet${k + 1}.xml`, strToU8(`${XML}<worksheet xmlns="${SS}"><sheetData>${d}</sheetData></worksheet>`)])),
+    ...Object.fromEntries(
+      feuilles.map((d, k) => [
+        `xl/worksheets/sheet${k + 1}.xml`,
+        strToU8(`${XML}<worksheet xmlns="${SS}"><sheetData>${d}</sheetData></worksheet>`),
+      ]),
+    ),
     'xl/styles.xml': strToU8(
       `${XML}<styleSheet xmlns="${SS}"><fonts count="1"><font/></fonts><fills count="1"><fill/></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="0"/><xf numFmtId="2"/></cellXfs></styleSheet>`,
     ),
-    'xl/sharedStrings.xml': strToU8(`${XML}<sst xmlns="${SS}" count="${partages.length}" uniqueCount="${partages.length}">${partages.map((t) => `<si><t>${echapper(t)}</t></si>`).join('')}</sst>`),
+    'xl/sharedStrings.xml': strToU8(
+      `${XML}<sst xmlns="${SS}" count="${partages.length}" uniqueCount="${partages.length}">${partages.map((t) => `<si><t>${echapper(t)}</t></si>`).join('')}</sst>`,
+    ),
   };
   if (o.auteur) {
     fichiers['docProps/core.xml'] = strToU8(
       `${XML}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>${echapper(o.auteur)}</dc:creator><cp:lastModifiedBy>${echapper(o.auteur)}</cp:lastModifiedBy></cp:coreProperties>`,
     );
   }
-  if (o.commentaire) fichiers['xl/comments1.xml'] = strToU8(`${XML}<comments xmlns="${SS}"><commentList><comment ref="A2"><text><t>${echapper(o.commentaire)}</t></text></comment></commentList></comments>`);
+  if (o.commentaire)
+    fichiers['xl/comments1.xml'] = strToU8(
+      `${XML}<comments xmlns="${SS}"><commentList><comment ref="A2"><text><t>${echapper(o.commentaire)}</t></text></comment></commentList></comments>`,
+    );
   if (o.extra) fichiers[o.extra.nom] = strToU8(o.extra.contenu);
   return Buffer.from(zipSync(fichiers));
 }

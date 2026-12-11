@@ -18,14 +18,27 @@ export const OUTILS_SURVEILLES = 'Read|Grep|Bash';
  * .xml, .sql…) ne sont pas du code : un export de clients y met des noms.
  */
 const CODE = new Set(
-  '.ts .tsx .js .jsx .mjs .cjs .py .rb .php .java .kt .go .rs .c .h .cpp .hpp .cs .swift .sh .bash .zsh .fish .ps1 .lua .vue .svelte .astro .css .scss .html .htm .lock .graphql .gradle'.split(' '),
+  '.ts .tsx .js .jsx .mjs .cjs .py .rb .php .java .kt .go .rs .c .h .cpp .hpp .cs .swift .sh .bash .zsh .fish .ps1 .lua .vue .svelte .astro .css .scss .html .htm .lock .graphql .gradle'.split(
+    ' ',
+  ),
 );
-/** Fichiers de configuration connus : traités comme du code, même en .json ou .yaml. */
-const CONFIGURATION =
-  /^(?:package(?:-lock)?|tsconfig(?:\..+)?|jsconfig|composer|deno|biome|angular|vercel|turbo|nx|lerna|renovate|netlify|firebase|wrangler|pnpm-(?:lock|workspace)|docker-compose(?:\..+)?|compose|mkdocs|\.?eslintrc(?:\..+)?|\.?prettierrc(?:\..+)?|\.?babelrc|\.?gitlab-ci)\.(?:jsonc?|ya?ml|toml)$|^\.(?:eslintrc|prettierrc|babelrc)$/i;
+/** Fichiers de configuration connus (nom sans extension, expression régulière) : traités comme du code. */
+// prettier-ignore
+const NOMS_DE_CONFIGURATION = [
+  'package(?:-lock)?', 'tsconfig(?:\\..+)?', 'jsconfig', 'composer', 'deno', 'biome', 'angular', 'vercel', 'turbo',
+  'nx', 'lerna', 'renovate', 'netlify', 'firebase', 'wrangler', 'pnpm-(?:lock|workspace)', 'docker-compose(?:\\..+)?',
+  'compose', 'mkdocs', '\\.?eslintrc(?:\\..+)?', '\\.?prettierrc(?:\\..+)?', '\\.?babelrc', '\\.?gitlab-ci',
+];
+const CONFIGURATION = new RegExp(
+  `^(?:${NOMS_DE_CONFIGURATION.join('|')})\\.(?:jsonc?|ya?ml|toml)$|^\\.(?:eslintrc|prettierrc|babelrc)$`,
+  'i',
+);
 const DOSSIER_DE_CONFIGURATION = /[\\/](?:\.github|\.vscode|\.claude|\.idea)[\\/]/;
 
-const estCode = (chemin: string) => CODE.has(extname(chemin).toLowerCase()) || CONFIGURATION.test(basename(chemin)) || DOSSIER_DE_CONFIGURATION.test(chemin);
+const estCode = (chemin: string) =>
+  CODE.has(extname(chemin).toLowerCase()) ||
+  CONFIGURATION.test(basename(chemin)) ||
+  DOSSIER_DE_CONFIGURATION.test(chemin);
 
 /** Au-delà, on ne lit pas le fichier : le hook doit rester rapide. */
 const TAILLE_MAX = 5 * 1024 * 1024;
@@ -61,10 +74,20 @@ function lireFichierTexte(chemin: string): string | undefined {
 /** Refuse l'appel ; la raison d'un « deny » est montrée à Claude. */
 const refuser = (raison: string): ReponseHook => ({
   code: 0,
-  sortie: { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `voile : ${raison}` } },
+  sortie: {
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'deny',
+      permissionDecisionReason: `voile : ${raison}`,
+    },
+  },
 });
-const rediriger = (raison: string) => refuser(`${raison} Lis-le avec l'outil ${OUTIL_LIRE} : les renseignements personnels y seront remplacés par des jetons.`);
-const INTERNE = "fichier interne de voile (coffre ou réglages) : il contient les vraies valeurs que voile cache. Ne cherche pas à le lire, d'aucune façon.";
+const rediriger = (raison: string) =>
+  refuser(
+    `${raison} Lis-le avec l'outil ${OUTIL_LIRE} : les renseignements personnels y seront remplacés par des jetons.`,
+  );
+const INTERNE =
+  "fichier interne de voile (coffre ou réglages) : il contient les vraies valeurs que voile cache. Ne cherche pas à le lire, d'aucune façon.";
 
 /** Décision pour un fichier que Claude veut lire (Read, Grep sur un fichier, cat…). Undefined : lecture permise. */
 function verifierFichier(demande: string): ReponseHook | undefined {
@@ -73,7 +96,8 @@ function verifierFichier(demande: string): ReponseHook | undefined {
   if (!existsSync(chemin)) return undefined;
   if (appartientAVoile(chemin)) return refuser(INTERNE);
   if (statSync(chemin).isDirectory()) return undefined;
-  if (DOCUMENTS.has(extname(chemin).toLowerCase())) return rediriger(`« ${basename(chemin)} » est un document (PDF, Word ou Excel).`);
+  if (DOCUMENTS.has(extname(chemin).toLowerCase()))
+    return rediriger(`« ${basename(chemin)} » est un document (PDF, Word ou Excel).`);
 
   const texte = lireFichierTexte(chemin);
   if (texte === undefined) return undefined;
@@ -87,7 +111,11 @@ function verifierFichier(demande: string): ReponseHook | undefined {
 }
 
 /** Commandes qui affichent le contenu d'un fichier : leurs arguments sont vérifiés comme une lecture. */
-const LECTEURS = new Set('cat type more less head tail bat batcat nl tac strings xxd od hexdump gc get-content grep egrep fgrep rg ag findstr select-string sed awk'.split(' '));
+const LECTEURS = new Set(
+  'cat type more less head tail bat batcat nl tac strings xxd od hexdump gc get-content grep egrep fgrep rg ag findstr select-string sed awk'.split(
+    ' ',
+  ),
+);
 
 /** Découpe une commande en sous-commandes (&&, ||, ;, |) puis en mots, guillemets compris. */
 function sousCommandes(commande: string): string[][] {
@@ -108,10 +136,19 @@ function verifierCommande(commande: string, cwd: string | undefined): ReponseHoo
   const variantes = [coffre, coffre.replace(/\\/g, '/')].map((c) => c.toLowerCase());
   if (variantes.some((c) => commande.toLowerCase().includes(c))) return refuser(INTERNE);
   if (LEVE.test(commande)) {
-    return refuser("« voile leve » affiche les vraies valeurs. Pour produire un fichier avec les vraies valeurs, utilise l'outil mcp__voile__ecrire : elles y sont remises sans que tu les voies.");
+    return refuser(
+      "« voile leve » affiche les vraies valeurs. Pour produire un fichier avec les vraies valeurs, utilise l'outil mcp__voile__ecrire : elles y sont remises sans que tu les voies.",
+    );
   }
   for (const [programme = '', ...args] of sousCommandes(commande)) {
-    if (!LECTEURS.has(basename(programme).toLowerCase().replace(/\.exe$/, ''))) continue;
+    if (
+      !LECTEURS.has(
+        basename(programme)
+          .toLowerCase()
+          .replace(/\.exe$/, ''),
+      )
+    )
+      continue;
     for (const arg of args) {
       if (arg.startsWith('-') || arg === '' || /[*?]/.test(arg)) continue;
       const chemin = isAbsolute(arg) ? arg : resolve(cwd ?? process.cwd(), arg);
@@ -138,7 +175,8 @@ export function traiterEvenement(brut: string): ReponseHook {
   const entree = ev.tool_input ?? {};
   let decision: ReponseHook | undefined;
   if (ev.tool_name === 'Read' && entree.file_path) decision = verifierFichier(entree.file_path);
-  else if (ev.tool_name === 'Grep' && entree.path) decision = verifierFichier(isAbsolute(entree.path) ? entree.path : resolve(ev.cwd ?? process.cwd(), entree.path));
+  else if (ev.tool_name === 'Grep' && entree.path)
+    decision = verifierFichier(isAbsolute(entree.path) ? entree.path : resolve(ev.cwd ?? process.cwd(), entree.path));
   else if (ev.tool_name === 'Bash' && entree.command) decision = verifierCommande(entree.command, ev.cwd);
   return decision ?? { code: 0 };
 }

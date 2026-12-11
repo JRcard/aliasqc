@@ -12,7 +12,11 @@ const temp = mkdtempSync(join(tmpdir(), 'voile-test-'));
 const coffre = join(temp, 'coffre.json');
 
 const voile = (args: string[], input?: string) =>
-  spawnSync(process.execPath, [cli, ...args, '--coffre', coffre], { input, encoding: 'utf8', env: { ...process.env, VOILE_MODELE: '0' } });
+  spawnSync(process.execPath, [cli, ...args, '--coffre', coffre], {
+    input,
+    encoding: 'utf8',
+    env: { ...process.env, VOILE_MODELE: '0' },
+  });
 
 after(() => rmSync(temp, { recursive: true, force: true }));
 

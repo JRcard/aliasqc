@@ -6,15 +6,18 @@ import { chiffres } from './outils.ts';
  * un téléphone (même un central en 1xx, souvent une erreur d'OCR) ; après « NAS : », neuf chiffres sont
  * un NAS même si la somme de contrôle échoue (un chiffre mal lu par l'OCR).
  */
-const MOT_TELEPHONE = "(?:t[ée]l[ée]?(?:phone)?|tél|cell(?:ulaire)?|mobile|fax|t[ée]l[ée]copieur|phone|t\\.)";
-const MOT_NAS = "(?:NAS|N\\.A\\.S\\.?|SIN|assurance[ -]sociale|social insurance)";
-const LIEN = "[\\s.:#°nNoO]{0,6}";
+const MOT_TELEPHONE = '(?:t[ée]l[ée]?(?:phone)?|tél|cell(?:ulaire)?|mobile|fax|t[ée]l[ée]copieur|phone|t\\.)';
+const MOT_NAS = '(?:NAS|N\\.A\\.S\\.?|SIN|assurance[ -]sociale|social insurance)';
+const LIEN = '[\\s.:#°nNoO]{0,6}';
 
 const TEL_RE = new RegExp(
   `(?<![\\p{L}])${MOT_TELEPHONE}${LIEN}(?<v>(?:\\+?1[ .\\-]?)?\\(?\\d{3}\\)?[ .\\-]?\\d{3}[ .\\-]?\\d{4}(?:[ \\u00A0]*,?[ \\u00A0]*(?:poste|p\\.|ext\\.?|x)[ \\u00A0]*\\d{1,6})?)(?!\\d)`,
   'giud',
 );
-const NAS_RE = new RegExp(`(?<![\\p{L}])${MOT_NAS}[^\\d\\n]{0,25}(?<v>\\d{3}[ \\-]?\\d{3}[ \\-]?\\d{3})(?!\\d)`, 'giud');
+const NAS_RE = new RegExp(
+  `(?<![\\p{L}])${MOT_NAS}[^\\d\\n]{0,25}(?<v>\\d{3}[ \\-]?\\d{3}[ \\-]?\\d{3})(?!\\d)`,
+  'giud',
+);
 
 function parMotCle(type: string, re: RegExp, canonique: (v: string) => string): Detecteur {
   return {

@@ -35,8 +35,17 @@ describe('coffre sur disque', () => {
   it('un coffre plus ancien (sans compteurs) se lit toujours', () => {
     const chemin = nouveauChemin();
     ecrireCoffre(chemin, new Coffre());
-    writeFileSync(chemin, JSON.stringify({ version: 1, entrees: [{ jeton: '[NAS_4]', type: 'NAS', valeur: '046 454 286', canonique: '046454286' }] }));
-    assert.equal(modifierCoffre(chemin, (c) => c.jetonPour('NAS', '123 456 782', '123456782')), '[NAS_5]');
+    writeFileSync(
+      chemin,
+      JSON.stringify({
+        version: 1,
+        entrees: [{ jeton: '[NAS_4]', type: 'NAS', valeur: '046 454 286', canonique: '046454286' }],
+      }),
+    );
+    assert.equal(
+      modifierCoffre(chemin, (c) => c.jetonPour('NAS', '123 456 782', '123456782')),
+      '[NAS_5]',
+    );
   });
 
   it('sans changement, le fichier n’est pas réécrit', () => {
@@ -52,9 +61,15 @@ describe('coffre sur disque', () => {
     const chemin = nouveauChemin();
     ecrireCoffre(chemin, new Coffre());
     const mort = spawnSync(process.execPath, ['-e', '0']).pid; // terminé : son numéro ne répond plus
-    writeFileSync(`${chemin}.verrou`, JSON.stringify({ pid: mort, hote: hostname(), depuis: new Date().toISOString() }));
+    writeFileSync(
+      `${chemin}.verrou`,
+      JSON.stringify({ pid: mort, hote: hostname(), depuis: new Date().toISOString() }),
+    );
     const debut = Date.now();
-    assert.equal(modifierCoffre(chemin, (c) => c.jetonPour('COURRIEL', 'a@b.ca', 'a@b.ca')), '[COURRIEL_1]');
+    assert.equal(
+      modifierCoffre(chemin, (c) => c.jetonPour('COURRIEL', 'a@b.ca', 'a@b.ca')),
+      '[COURRIEL_1]',
+    );
     assert.ok(Date.now() - debut < 5000);
   });
 
@@ -65,7 +80,11 @@ describe('coffre sur disque', () => {
       `import { modifierCoffre } from ${JSON.stringify(module)};
        for (let i = 0; i < 30; i++) modifierCoffre(${JSON.stringify(chemin)}, (c) => c.jetonPour('PERSONNE', 'Personne ${k}-' + i, 'p${k}-' + i, true));`;
     const fin = (k: number) =>
-      new Promise<number>((ok) => spawn(process.execPath, ['--input-type=module', '-e', script(k)], { stdio: 'inherit' }).on('exit', (c) => ok(c ?? 1)));
+      new Promise<number>((ok) =>
+        spawn(process.execPath, ['--input-type=module', '-e', script(k)], { stdio: 'inherit' }).on('exit', (c) =>
+          ok(c ?? 1),
+        ),
+      );
     assert.deepEqual(await Promise.all([0, 1, 2, 3].map(fin)), [0, 0, 0, 0]);
     const entrees = lireCoffre(chemin)!.entrees();
     assert.equal(entrees.length, 120);

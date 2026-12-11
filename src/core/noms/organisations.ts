@@ -14,11 +14,54 @@ const SUITE_ORG = `${MOT_ORG}(?:[ \\u00A0]+(?:${LIAISON}[ \\u00A0]+)?${MOT_ORG})
 const variantes = (mots: string[], minuscule: boolean) =>
   mots.map((m) => [m, m.toUpperCase(), ...(minuscule ? [m.toLowerCase()] : [])].join('|')).join('|');
 
-const SUFFIXE = `(?:${variantes(['Inc', 'Ltée', 'Ltee', 'Ltd', 'Limitée', 'Limitee', 'Enr', 'S.E.N.C', 'SENC', 'Senc', 'Corp', 'Corporation', 'Cie', 'Coop', 'Coopérative'], true).replace(/\./g, '\\.?')})\\.?`;
+/** Formes juridiques en fin de nom : « inc. », « ltée », « S.E.N.C. »… */
+// prettier-ignore
+const FORMES_JURIDIQUES = [
+  'Inc', 'Ltée', 'Ltee', 'Ltd', 'Limitée', 'Limitee', 'Enr', 'S.E.N.C', 'SENC', 'Senc', 'Corp', 'Corporation',
+  'Cie', 'Coop', 'Coopérative',
+];
+const SUFFIXE = `(?:${variantes(FORMES_JURIDIQUES, true).replace(/\./g, '\\.?')})\\.?`;
 const SUFFIXE_RE = new RegExp(`(?<![\\p{L}\\p{N}])(${SUITE_ORG}),?[ \\u00A0]+${SUFFIXE}(?![\\p{L}])`, 'gu');
 
 const DEBUTS = variantes(
-  ['Groupe', 'Transport', 'Transports', 'Construction', 'Constructions', 'Location', 'Excavation', 'Les Entreprises', 'Entreprises', 'Entreprise', 'Services', 'Distribution', 'Industries', 'Pavage', 'Déneigement', 'Plomberie', 'Électricité', 'Toiture', 'Toitures', 'Camionnage', 'Équipement', 'Équipements', 'Machinerie', 'Matériaux', 'Béton', 'Scierie', 'Usinage', 'Soudure', 'Mécanique', 'Garage', 'Clinique', 'Pharmacie', 'Boulangerie', 'Restaurant', 'Atelier', 'Ferme'],
+  [
+    'Groupe',
+    'Transport',
+    'Transports',
+    'Construction',
+    'Constructions',
+    'Location',
+    'Excavation',
+    'Les Entreprises',
+    'Entreprises',
+    'Entreprise',
+    'Services',
+    'Distribution',
+    'Industries',
+    'Pavage',
+    'Déneigement',
+    'Plomberie',
+    'Électricité',
+    'Toiture',
+    'Toitures',
+    'Camionnage',
+    'Équipement',
+    'Équipements',
+    'Machinerie',
+    'Matériaux',
+    'Béton',
+    'Scierie',
+    'Usinage',
+    'Soudure',
+    'Mécanique',
+    'Garage',
+    'Clinique',
+    'Pharmacie',
+    'Boulangerie',
+    'Restaurant',
+    'Atelier',
+    'Ferme',
+  ],
   false,
 );
 /** Sans « et » : « Location Gagnon et TRANSPORT ABC » sont deux entreprises (sauf « et Fils »). */
@@ -32,10 +75,20 @@ export const LEGAL = /[,\s]+(inc|ltee|ltd|limitee|enr|s\.?e\.?n\.?c|corp|corpora
 
 /** « Vexo-T inc. » et « VEXO-T » donnent la même forme : sans accents, ponctuation ni forme juridique. */
 export function canoniqueOrganisation(v: string): string {
-  return plier(v).toLowerCase().replace(LEGAL, '').replace(/[^\p{L}\p{N}&]+/gu, ' ').trim();
+  return plier(v)
+    .toLowerCase()
+    .replace(LEGAL, '')
+    .replace(/[^\p{L}\p{N}&]+/gu, ' ')
+    .trim();
 }
 
-export const entiteOrganisation = (texte: string, debut: number, fin: number, fiable: boolean, source: string): Entite => {
+export const entiteOrganisation = (
+  texte: string,
+  debut: number,
+  fin: number,
+  fiable: boolean,
+  source: string,
+): Entite => {
   const valeur = texte.slice(debut, fin);
   return { type: 'ORGANISATION', debut, fin, valeur, canonique: canoniqueOrganisation(valeur), fiable, source };
 };
@@ -45,12 +98,14 @@ export const organisations: Detecteur = {
   detecter(texte) {
     const trouvees: Entite[] = [];
     for (const m of texte.matchAll(SUFFIXE_RE)) {
-      if (!estJamaisCourant(m[1]!)) trouvees.push(entiteOrganisation(texte, m.index, m.index + m[0].length, true, 'suffixe'));
+      if (!estJamaisCourant(m[1]!))
+        trouvees.push(entiteOrganisation(texte, m.index, m.index + m[0].length, true, 'suffixe'));
     }
     for (const m of texte.matchAll(DEBUT_RE)) {
       // « LOCATION ÉQUIPEMENT » en majuscules est souvent une catégorie de dépense : pas propagé.
       const majuscules = m[0] === m[0].toUpperCase();
-      if (!estJamaisCourant(m[0])) trouvees.push(entiteOrganisation(texte, m.index, m.index + m[0].length, !majuscules, 'debut'));
+      if (!estJamaisCourant(m[0]))
+        trouvees.push(entiteOrganisation(texte, m.index, m.index + m[0].length, !majuscules, 'debut'));
     }
     for (const c of cellulesDeTableaux(texte)) {
       if (!ENTETE_ORGANISATION.test(c.entete)) continue;

@@ -17,8 +17,17 @@ function dossiers() {
   mkdirSync(join(d, 'documents'), { recursive: true });
   return { src: join(d, 'documents'), vers: join(d, 'documents-voile') };
 }
-const options = (vers: string, substituts = false) => ({ vers, coffre: new Coffre(), substituts, modele: false, jamais: [] as string[] });
-const toutLeTexte = (chemin: string) => Object.values(unzipSync(new Uint8Array(readFileSync(chemin)))).map((o) => strFromU8(o)).join('\n');
+const options = (vers: string, substituts = false) => ({
+  vers,
+  coffre: new Coffre(),
+  substituts,
+  modele: false,
+  jamais: [] as string[],
+});
+const toutLeTexte = (chemin: string) =>
+  Object.values(unzipSync(new Uint8Array(readFileSync(chemin))))
+    .map((o) => strFromU8(o))
+    .join('\n');
 
 const PAIE = {
   feuilles: [
@@ -30,7 +39,13 @@ const PAIE = {
         ['GAG002', 'Marc Gagnon', 'Foreman', 38, 845.5],
       ] as (string | number)[][],
     },
-    { nom: 'Notes', lignes: [['Date', 'Note'], ['2026-11-02', 'Approuvé par Julie Tremblay']] as (string | number)[][] },
+    {
+      nom: 'Notes',
+      lignes: [
+        ['Date', 'Note'],
+        ['2026-11-02', 'Approuvé par Julie Tremblay'],
+      ] as (string | number)[][],
+    },
   ],
   auteur: 'Julie Tremblay',
   commentaire: 'Vérifier avec Marc Gagnon',
@@ -45,7 +60,10 @@ describe('voile copie : Excel au même format', () => {
 
     const copie = join(vers, 'paie.xlsx');
     const feuilles = await lireExcel(copie);
-    assert.deepEqual(feuilles.map((f) => f.sheet), ['Paie', 'Notes']);
+    assert.deepEqual(
+      feuilles.map((f) => f.sheet),
+      ['Paie', 'Notes'],
+    );
     assert.deepEqual(feuilles[0]!.data[1], ['[MATRICULE_1]', '[PERSONNE_1]', 'Soudeur', 40, 1221.88]);
     assert.deepEqual(feuilles[1]!.data[1], ['2026-11-02', 'Approuvé par [PERSONNE_1]']);
 
@@ -56,7 +74,13 @@ describe('voile copie : Excel au même format', () => {
 
   it('filet de sécurité : une valeur cachée ailleurs (CDATA) fait refuser la copie', async () => {
     const { src, vers } = dossiers();
-    writeFileSync(join(src, 'piege.xlsx'), xlsxComplet({ ...PAIE, extra: { nom: 'xl/pivotCache/pivotCacheRecords1.xml', contenu: '<r><![CDATA[Julie Tremblay]]></r>' } }));
+    writeFileSync(
+      join(src, 'piege.xlsx'),
+      xlsxComplet({
+        ...PAIE,
+        extra: { nom: 'xl/pivotCache/pivotCacheRecords1.xml', contenu: '<r><![CDATA[Julie Tremblay]]></r>' },
+      }),
+    );
     const [r] = await copier(src, options(vers));
     assert.equal(r?.statut, 'refuse');
     assert.match(r?.notes.join(' ') ?? '', /pivotCacheRecords1\.xml/);
@@ -78,7 +102,10 @@ describe('voile copie : Excel au même format', () => {
 describe('voile copie : autres formats et noms de fichiers', () => {
   it('CSV en Windows-1252 : accents gardés, copie en UTF-8 ; nom de fichier voilé', async () => {
     const { src, vers } = dossiers();
-    writeFileSync(join(src, 'Paie Julie Tremblay.csv'), Buffer.from('Employé;Métier\nJulie Tremblay;Soudeur\n', 'latin1'));
+    writeFileSync(
+      join(src, 'Paie Julie Tremblay.csv'),
+      Buffer.from('Employé;Métier\nJulie Tremblay;Soudeur\n', 'latin1'),
+    );
     const [r] = await copier(src, options(vers));
     assert.equal(r?.cible, 'Paie [PERSONNE_1].csv');
     assert.equal(r?.nom, 'Paie [PERSONNE_1].csv');
@@ -121,7 +148,10 @@ describe('voile copie : le XML n’est réécrit que là où il le faut', () => 
   it('références numériques (« &#10; ») gardées telles quelles, même dans un attribut voilé', async () => {
     const { src, vers } = dossiers();
     const validation = '<x prompt="Ligne 1&#10;Ligne 2" note="Julie Tremblay&#10;Soudeur">Texte&#13;suite &#x41;</x>';
-    writeFileSync(join(src, 'paie.xlsx'), xlsxComplet({ ...PAIE, extra: { nom: 'xl/validation.xml', contenu: validation } }));
+    writeFileSync(
+      join(src, 'paie.xlsx'),
+      xlsxComplet({ ...PAIE, extra: { nom: 'xl/validation.xml', contenu: validation } }),
+    );
     const [r] = await copier(src, options(vers));
     assert.equal(r?.statut, 'copie', r?.notes.join(' ') ?? '');
     const xml = strFromU8(unzipSync(new Uint8Array(readFileSync(join(vers, 'paie.xlsx'))))['xl/validation.xml']!);

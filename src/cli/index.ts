@@ -60,7 +60,8 @@ async function lireEntree(fichier: string | undefined): Promise<string> {
     if (DOCUMENTS.has(extname(fichier).toLowerCase())) return (await extraireDocument(fichier)).texte;
     return readFileSync(fichier, 'utf8');
   }
-  if (process.stdin.isTTY) throw new ErreurUtilisateur('Donnez un fichier ou envoyez du texte sur l’entrée standard.\n\n' + AIDE);
+  if (process.stdin.isTTY)
+    throw new ErreurUtilisateur('Donnez un fichier ou envoyez du texte sur l’entrée standard.\n\n' + AIDE);
   const morceaux: Buffer[] = [];
   for await (const m of process.stdin) morceaux.push(m as Buffer);
   return Buffer.concat(morceaux).toString('utf8');
@@ -76,11 +77,21 @@ function position(texte: string, index: number): { ligne: number; colonne: numbe
   return { ligne, colonne: index - debutLigne + 1 };
 }
 
-async function scan(texte: string, fichier: string | undefined, json: boolean, avecModele: boolean, cheminC: string): Promise<number> {
+async function scan(
+  texte: string,
+  fichier: string | undefined,
+  json: boolean,
+  avecModele: boolean,
+  cheminC: string,
+): Promise<number> {
   const { source, supplementaires, avertissement } = await analyser(texte, avecModele);
   if (avertissement) process.stderr.write(`Attention : ${avertissement}.\n`);
   // Avec les noms du coffre : « propagation » dit qu'un jeton vient d'un autre document.
-  const entites = detecter(source, { supplementaires, jamais: lireJamais(), connus: lireCoffre(cheminC)?.connus() ?? [] });
+  const entites = detecter(source, {
+    supplementaires,
+    jamais: lireJamais(),
+    connus: lireCoffre(cheminC)?.connus() ?? [],
+  });
   const lignes = entites.map((e: Entite) => ({
     ...position(source, e.debut),
     type: e.type,
@@ -96,7 +107,9 @@ async function scan(texte: string, fichier: string | undefined, json: boolean, a
   } else {
     const nom = fichier ?? '<entrée>';
     for (const l of lignes) {
-      process.stdout.write(`${nom}:${l.ligne}:${l.colonne}  ${l.type.padEnd(12)}  ${l.apercu.padEnd(24)}  ${l.source}${l.fiable ? ', reconnu partout' : ''}\n`);
+      process.stdout.write(
+        `${nom}:${l.ligne}:${l.colonne}  ${l.type.padEnd(12)}  ${l.apercu.padEnd(24)}  ${l.source}${l.fiable ? ', reconnu partout' : ''}\n`,
+      );
     }
     process.stderr.write(`${lignes.length} renseignement(s) trouvé(s).\n`);
   }
@@ -111,7 +124,9 @@ async function preparerOcr(): Promise<void> {
     await chargerOcr();
     process.stderr.write('OCR prêt.\n');
   } catch (err) {
-    process.stderr.write(`OCR non préparé (${err instanceof Error ? err.message.split('\n')[0] : String(err)}). Les PDF scannés ne pourront pas être lus.\n`);
+    process.stderr.write(
+      `OCR non préparé (${err instanceof Error ? err.message.split('\n')[0] : String(err)}). Les PDF scannés ne pourront pas être lus.\n`,
+    );
   }
 }
 
@@ -125,17 +140,26 @@ function coffre(action: string | undefined, args: string[], chemin: string, jama
     }
     for (const e of c.entrees()) {
       const lien = e.lien ? `  (${e.role === 'PRENOM' ? 'prénom' : 'nom'} de ${e.lien})` : '';
-      process.stdout.write(`${e.jeton.padEnd(22)} ${apercu(e.valeur).padEnd(28)} ${(e.fiable ? 'reconnu partout' : 'local').padEnd(16)} ${e.source ?? ''}${lien}\n`);
+      process.stdout.write(
+        `${e.jeton.padEnd(22)} ${apercu(e.valeur).padEnd(28)} ${(e.fiable ? 'reconnu partout' : 'local').padEnd(16)} ${e.source ?? ''}${lien}\n`,
+      );
     }
     process.stderr.write(`${c.taille} entrée(s). Aperçus seulement : les vraies valeurs ne s'affichent pas.\n`);
     return 0;
   }
   if (action === 'retirer') {
     const cible = args.join(' ').trim();
-    if (!cible) throw new ErreurUtilisateur('Indiquez la valeur ou le jeton à retirer, par exemple : voile coffre retirer "Date"');
+    if (!cible)
+      throw new ErreurUtilisateur(
+        'Indiquez la valeur ou le jeton à retirer, par exemple : voile coffre retirer "Date"',
+      );
     if (!c) throw new ErreurUtilisateur(`Aucun coffre à ${chemin}.`);
     const retirees = modifierCoffre(chemin, (coffre) => coffre.retirer(cible));
-    process.stderr.write(retirees.length > 0 ? `${retirees.length} entrée(s) retirée(s) : ${retirees.map((e) => e.jeton).join(', ')}\n` : `Rien à retirer pour « ${cible} ».\n`);
+    process.stderr.write(
+      retirees.length > 0
+        ? `${retirees.length} entrée(s) retirée(s) : ${retirees.map((e) => e.jeton).join(', ')}\n`
+        : `Rien à retirer pour « ${cible} ».\n`,
+    );
     if (jamais && !cible.startsWith('[')) {
       ajouterJamais(cible);
       process.stderr.write(`« ${cible} » ne sera plus masqué comme nom ou entreprise (${cheminJamais()}).\n`);
@@ -180,14 +204,22 @@ async function main(argv: string[]): Promise<number> {
 
   switch (commande) {
     case 'scan':
-      return scan(await lireEntree(fichier), fichier, values.json ?? false, modeleActif(values['sans-modele']), cheminCoffre(values.coffre));
+      return scan(
+        await lireEntree(fichier),
+        fichier,
+        values.json ?? false,
+        modeleActif(values['sans-modele']),
+        cheminCoffre(values.coffre),
+      );
 
     case 'pose': {
       // Le modèle tourne hors verrou ; seule l'attribution des jetons se fait sous verrou, sur le coffre relu.
       const a = await analyser(await lireEntree(fichier), modeleActif(values['sans-modele']));
       if (a.avertissement) process.stderr.write(`Attention : ${a.avertissement}.\n`);
       const jamais = lireJamais();
-      const resultat = modifierCoffre(coffreChemin, (coffre) => pose(a.source, { coffre, supplementaires: a.supplementaires, jamais }));
+      const resultat = modifierCoffre(coffreChemin, (coffre) =>
+        pose(a.source, { coffre, supplementaires: a.supplementaires, jamais }),
+      );
       process.stdout.write(resultat.texte);
       process.stderr.write(`${resultat.entites.length} renseignement(s) voilé(s). Coffre : ${coffreChemin}\n`);
       return 0;
@@ -201,7 +233,10 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case 'copie': {
-      if (!fichier) throw new ErreurUtilisateur('Indiquez le fichier ou le dossier à copier : voile copie documents/ --vers documents-voiles/');
+      if (!fichier)
+        throw new ErreurUtilisateur(
+          'Indiquez le fichier ou le dossier à copier : voile copie documents/ --vers documents-voiles/',
+        );
       const source = resoudreChemin(fichier);
       if (!existsSync(source)) throw new ErreurUtilisateur(`Introuvable : ${fichier}`);
       const vers = values.vers ?? `${source.replace(/[\\/]+$/, '')}-voile`;
@@ -214,8 +249,15 @@ async function main(argv: string[]): Promise<number> {
         jamais: lireJamais(),
       });
       for (const r of rapports) {
-        const types = Object.entries(r.parType).map(([t, n]) => `${n} ${t}`).join(', ');
-        const etat = r.statut === 'copie' ? `copié${types ? `  (${types})` : '  (rien à voiler)'}` : r.statut === 'ignore' ? '— ignoré' : '✗ REFUSÉ';
+        const types = Object.entries(r.parType)
+          .map(([t, n]) => `${n} ${t}`)
+          .join(', ');
+        const etat =
+          r.statut === 'copie'
+            ? `copié${types ? `  (${types})` : '  (rien à voiler)'}`
+            : r.statut === 'ignore'
+              ? '— ignoré'
+              : '✗ REFUSÉ';
         // Noms voilés seulement : cette sortie peut être lue par une IA qui a lancé la commande.
         process.stdout.write(`${r.nom}  ${etat}${r.notes.length ? `\n    ${r.notes.join('\n    ')}` : ''}\n`);
       }
@@ -242,7 +284,11 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case 'mcp':
-      await lancerServeurMcp({ coffre: values.coffre, version: VERSION, ...(values['sans-modele'] ? { modele: false } : {}) });
+      await lancerServeurMcp({
+        coffre: values.coffre,
+        version: VERSION,
+        ...(values['sans-modele'] ? { modele: false } : {}),
+      });
       return 0;
 
     case 'hook':
@@ -277,7 +323,9 @@ async function main(argv: string[]): Promise<number> {
           process.stderr.write('Modèle prêt.\n');
           await preparerOcr();
         } catch (err) {
-          process.stderr.write(`Modèle non téléchargé (${err instanceof Error ? err.message.split('\n')[0] : String(err)}).\nvoile fonctionne quand même (dictionnaire et règles). Réessayez plus tard : voile modele\n`);
+          process.stderr.write(
+            `Modèle non téléchargé (${err instanceof Error ? err.message.split('\n')[0] : String(err)}).\nvoile fonctionne quand même (dictionnaire et règles). Réessayez plus tard : voile modele\n`,
+          );
         }
       }
       if (rapport.aFaire) process.stderr.write(`\nEnregistrez le serveur MCP à la main :\n${rapport.aFaire}\n`);

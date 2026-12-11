@@ -101,7 +101,8 @@ async function lirePdf(chemin: string): Promise<Document> {
       const ocr = await chargerOcr();
       const images = await extractImages(pdf, i + 1, { format: 'png' });
       const textes: string[] = [];
-      for (const image of images.filter((im) => im.width >= 200 && im.height >= 50)) textes.push(await ocr.reconnaitre(image.data));
+      for (const image of images.filter((im) => im.width >= 200 && im.height >= 50))
+        textes.push(await ocr.reconnaitre(image.data));
       if (textes.join('').trim()) {
         pages[i] = textes.join('\n').trim();
         pagesOcr.push(i + 1);
@@ -116,11 +117,15 @@ async function lirePdf(chemin: string): Promise<Document> {
   if (vides.length === pages.length) {
     throw new Error(
       `aucun texte n'a pu être extrait de ce PDF (${pages.length} page(s)) : c'est sans doute un scan` +
-        (erreurOcr ? `, et l'OCR local a échoué (${erreurOcr}).` : ' que l’OCR n’a pas pu lire (image floue ou sans texte).') +
+        (erreurOcr
+          ? `, et l'OCR local a échoué (${erreurOcr}).`
+          : ' que l’OCR n’a pas pu lire (image floue ou sans texte).') +
         ' Ne le lis pas autrement : demande à l’utilisateur une version texte du document.',
     );
   }
-  const texte = pages.map((p, i) => `--- page ${i + 1}${pagesOcr.includes(i + 1) ? ' (OCR)' : ''} ---\n${p}`).join('\n\n');
+  const texte = pages
+    .map((p, i) => `--- page ${i + 1}${pagesOcr.includes(i + 1) ? ' (OCR)' : ''} ---\n${p}`)
+    .join('\n\n');
   return { texte, pagesOcr };
 }
 
@@ -151,6 +156,9 @@ export async function extraireTexte(chemin: string): Promise<string> {
   if (EXCEL.has(ext)) return (await lireExcel(chemin)).texte;
 
   const octets = readFileSync(chemin);
-  if (estBinaire(octets)) throw new Error(`Format non pris en charge (${ext || 'binaire'}). Formats : texte, CSV, PDF, Word (.docx, .docm), Excel (.xlsx, .xlsm).`);
+  if (estBinaire(octets))
+    throw new Error(
+      `Format non pris en charge (${ext || 'binaire'}). Formats : texte, CSV, PDF, Word (.docx, .docm), Excel (.xlsx, .xlsm).`,
+    );
   return decoderTexte(octets);
 }

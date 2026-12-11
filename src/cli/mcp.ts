@@ -37,8 +37,15 @@ const OUTILS = [
         ligne_debut: { type: 'number', description: 'Première ligne à lire (1 = début).' },
         ligne_fin: { type: 'number', description: 'Dernière ligne à lire (incluse).' },
         pages: { type: 'string', description: 'PDF : pages à lire, par exemple « 5 », « 10-20 » ou « 1,3,7-9 ».' },
-        coordonnees: { type: 'boolean', description: 'Excel : numéro de ligne Excel devant chaque ligne et lettre de chaque colonne (pour citer une cellule, ex. G12).' },
-        inclure_vides: { type: 'boolean', description: 'Excel : montrer aussi les lignes vides ou à zéro (omises par défaut).' },
+        coordonnees: {
+          type: 'boolean',
+          description:
+            'Excel : numéro de ligne Excel devant chaque ligne et lettre de chaque colonne (pour citer une cellule, ex. G12).',
+        },
+        inclure_vides: {
+          type: 'boolean',
+          description: 'Excel : montrer aussi les lignes vides ou à zéro (omises par défaut).',
+        },
       },
       required: ['chemin'],
     },
@@ -46,7 +53,7 @@ const OUTILS = [
   {
     name: 'tableau',
     description:
-      "Calcule sur un tableau (Excel, CSV) sans tout lire : filtres, totaux, comptes, moyennes, regroupements. Le calcul se fait sur le poste avec les vraies valeurs ; tu ne reçois que le résultat, libellés voilés. Sans « calculs », renvoie les lignes filtrées. Dans une colonne de noms (jetons), on ne filtre que par jeton.",
+      'Calcule sur un tableau (Excel, CSV) sans tout lire : filtres, totaux, comptes, moyennes, regroupements. Le calcul se fait sur le poste avec les vraies valeurs ; tu ne reçois que le résultat, libellés voilés. Sans « calculs », renvoie les lignes filtrées. Dans une colonne de noms (jetons), on ne filtre que par jeton.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -92,8 +99,14 @@ const OUTILS = [
       type: 'object',
       properties: {
         chemin: { type: 'string', description: 'Fichier ou dossier source.' },
-        vers: { type: 'string', description: 'Dossier de sortie (différent du dossier source). Par défaut : <source>-voile.' },
-        substituts: { type: 'boolean', description: 'Valeurs fictives de même format au lieu des jetons (pour tester un analyseur).' },
+        vers: {
+          type: 'string',
+          description: 'Dossier de sortie (différent du dossier source). Par défaut : <source>-voile.',
+        },
+        substituts: {
+          type: 'boolean',
+          description: 'Valeurs fictives de même format au lieu des jetons (pour tester un analyseur).',
+        },
       },
       required: ['chemin'],
     },
@@ -116,7 +129,10 @@ const OUTILS = [
 type Message = { jsonrpc?: string; id?: number | string | null; method?: string; params?: Record<string, unknown> };
 type Resultat = { content: { type: 'text'; text: string }[]; isError?: boolean };
 
-const texte = (t: string, isError = false): Resultat => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError } : {}) });
+const texte = (t: string, isError = false): Resultat => ({
+  content: [{ type: 'text', text: t }],
+  ...(isError ? { isError } : {}),
+});
 const JETON = /\[[A-Z][A-Z0-9_]*_\d+\]/g;
 
 export interface OptionsServeur {
@@ -161,7 +177,9 @@ async function lireVoile(chemin: string, cheminC: string, options: OptionsServeu
     // L'extraction, l'OCR et le modèle tournent en parallèle ; seule l'attribution des jetons se fait sous le
     // verrou du coffre (partagé avec les autres processus voile), sur le coffre relu du disque.
     const jamais = lireJamais();
-    const r = modifierCoffre(cheminC, (coffre) => pose(a.source, { coffre, supplementaires: a.supplementaires, jamais }));
+    const r = modifierCoffre(cheminC, (coffre) =>
+      pose(a.source, { coffre, supplementaires: a.supplementaires, jamais }),
+    );
     const lecture: Lecture = {
       source: a.source,
       texte: r.texte,
@@ -187,7 +205,8 @@ async function appelerOutil(nom: string, args: Record<string, unknown>, options:
   const chemin = brut === undefined ? undefined : nom === 'ecrire' ? resoudreDestination(brut) : resoudreChemin(brut);
   if (!chemin) return texte('Paramètre « chemin » manquant.', true);
   // Le coffre et les réglages contiennent les vraies valeurs : aucun outil ne les lit ni ne les écrit.
-  if (appartientAVoile(chemin, [cheminC])) return texte('voile : fichier interne de voile (coffre ou réglages), ni lu ni écrit par ces outils.', true);
+  if (appartientAVoile(chemin, [cheminC]))
+    return texte('voile : fichier interne de voile (coffre ou réglages), ni lu ni écrit par ces outils.', true);
 
   if (nom === 'lire') {
     const r = await lireVoile(chemin, cheminC, options);
@@ -195,7 +214,9 @@ async function appelerOutil(nom: string, args: Record<string, unknown>, options:
       ...(typeof args['feuille'] === 'string' ? { feuille: args['feuille'] } : {}),
       ...(typeof args['ligne_debut'] === 'number' ? { ligneDebut: args['ligne_debut'] } : {}),
       ...(typeof args['ligne_fin'] === 'number' ? { ligneFin: args['ligne_fin'] } : {}),
-      ...(typeof args['pages'] === 'string' || typeof args['pages'] === 'number' ? { pages: String(args['pages']) } : {}),
+      ...(typeof args['pages'] === 'string' || typeof args['pages'] === 'number'
+        ? { pages: String(args['pages']) }
+        : {}),
       ...(args['coordonnees'] === true ? { coordonnees: true } : {}),
       ...(args['inclure_vides'] === true ? { inclureVides: true } : {}),
       ...(r.rangees ? { rangees: r.rangees } : {}),
@@ -205,7 +226,9 @@ async function appelerOutil(nom: string, args: Record<string, unknown>, options:
       r.nbEntites > 0
         ? `[voile] ${r.nbEntites} renseignement(s) remplacé(s) par des jetons dans le document. Garde les jetons tels quels ; utilise l'outil ecrire de voile pour produire un fichier avec les vraies valeurs.`
         : '[voile] Aucun renseignement personnel détecté.',
-      ...(r.pagesOcr.length > 0 ? [`[voile] Page(s) ${r.pagesOcr.join(', ')} lue(s) par OCR : vérifie les chiffres, l'OCR peut se tromper.`] : []),
+      ...(r.pagesOcr.length > 0
+        ? [`[voile] Page(s) ${r.pagesOcr.join(', ')} lue(s) par OCR : vérifie les chiffres, l'OCR peut se tromper.`]
+        : []),
       ...(r.avertissement ? [`[voile] Attention : ${r.avertissement}. Des noms peuvent rester visibles.`] : []),
       ...morceau.notes.map((n) => `[voile] ${n}`),
     ].join('\n');
@@ -214,7 +237,7 @@ async function appelerOutil(nom: string, args: Record<string, unknown>, options:
 
   if (nom === 'tableau') {
     const r = await lireVoile(chemin, cheminC, options);
-    const liste = <T,>(v: unknown) => (Array.isArray(v) ? (v as T[]) : undefined);
+    const liste = <T>(v: unknown) => (Array.isArray(v) ? (v as T[]) : undefined);
     const resultat = interrogerTableau(r.source, r.texte, lireCoffre(cheminC) ?? new Coffre(), {
       ...(typeof args['feuille'] === 'string' ? { feuille: args['feuille'] } : {}),
       ...(liste(args['filtres']) ? { filtres: liste(args['filtres'])! } : {}),
@@ -229,8 +252,10 @@ async function appelerOutil(nom: string, args: Record<string, unknown>, options:
 
   if (nom === 'copier') {
     const { copier } = await import('./copie.ts');
-    const vers = typeof args['vers'] === 'string' ? resoudreDestination(args['vers']) : `${chemin.replace(/[\\/]+$/, '')}-voile`;
-    if (appartientAVoile(vers, [cheminC])) return texte('voile : le dossier de sortie ne peut pas être dans le dossier interne de voile.', true);
+    const vers =
+      typeof args['vers'] === 'string' ? resoudreDestination(args['vers']) : `${chemin.replace(/[\\/]+$/, '')}-voile`;
+    if (appartientAVoile(vers, [cheminC]))
+      return texte('voile : le dossier de sortie ne peut pas être dans le dossier interne de voile.', true);
     const rapports = await copier(chemin, {
       vers,
       avecCoffre: (travail) => modifierCoffre(cheminC, travail),
@@ -239,8 +264,15 @@ async function appelerOutil(nom: string, args: Record<string, unknown>, options:
       jamais: lireJamais(),
     });
     const lignes = rapports.map((r) => {
-      const types = Object.entries(r.parType).map(([t, n]) => `${n} ${t}`).join(', ');
-      const etat = r.statut === 'copie' ? `copié${types ? ` (${types})` : ' (rien à voiler)'}` : r.statut === 'ignore' ? 'ignoré' : 'REFUSÉ';
+      const types = Object.entries(r.parType)
+        .map(([t, n]) => `${n} ${t}`)
+        .join(', ');
+      const etat =
+        r.statut === 'copie'
+          ? `copié${types ? ` (${types})` : ' (rien à voiler)'}`
+          : r.statut === 'ignore'
+            ? 'ignoré'
+            : 'REFUSÉ';
       return `${r.nom} : ${etat}${r.notes.length ? ` — ${r.notes.join(' ; ')}` : ''}`;
     });
     const refuses = rapports.filter((r) => r.statut === 'refuse').length;
@@ -255,7 +287,10 @@ async function appelerOutil(nom: string, args: Record<string, unknown>, options:
   if (nom === 'ecrire') {
     if (typeof args['contenu'] !== 'string') return texte('Paramètre « contenu » manquant.', true);
     if (DOCUMENTS.has(extname(chemin).toLowerCase())) {
-      return texte('ecrire produit des fichiers texte seulement (.txt, .md, .csv, .html, .json…), pas de PDF, Word ou Excel.', true);
+      return texte(
+        'ecrire produit des fichiers texte seulement (.txt, .md, .csv, .html, .json…), pas de PDF, Word ou Excel.',
+        true,
+      );
     }
     const coffre = lireCoffre(cheminC) ?? new Coffre();
     const jetons = args['contenu'].match(JETON) ?? [];
@@ -263,7 +298,9 @@ async function appelerOutil(nom: string, args: Record<string, unknown>, options:
     mkdirSync(dirname(chemin), { recursive: true });
     writeFileSync(chemin, leve(args['contenu'], coffre));
     const suite = inconnus > 0 ? ` ${inconnus} jeton(s) inconnu(s) laissé(s) tels quels.` : '';
-    return texte(`Fichier écrit : ${chemin} (${jetons.length - inconnus} jeton(s) remplacé(s) par les vraies valeurs).${suite}`);
+    return texte(
+      `Fichier écrit : ${chemin} (${jetons.length - inconnus} jeton(s) remplacé(s) par les vraies valeurs).${suite}`,
+    );
   }
 
   return texte(`Outil inconnu : ${nom}`, true);
@@ -278,7 +315,8 @@ export async function traiterMessage(msg: Message, options: OptionsServeur): Pro
   switch (msg.method) {
     case 'initialize':
       return repondre({
-        protocolVersion: typeof msg.params?.['protocolVersion'] === 'string' ? msg.params['protocolVersion'] : '2025-06-18',
+        protocolVersion:
+          typeof msg.params?.['protocolVersion'] === 'string' ? msg.params['protocolVersion'] : '2025-06-18',
         capabilities: { tools: {} },
         serverInfo: { name: 'voile', version: options.version },
         instructions: INSTRUCTIONS,
@@ -316,7 +354,9 @@ export function lancerServeurMcp(options: OptionsServeur): Promise<void> {
       try {
         msg = JSON.parse(ligne) as Message;
       } catch {
-        process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'JSON illisible' } }) + '\n');
+        process.stdout.write(
+          JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'JSON illisible' } }) + '\n',
+        );
         return;
       }
       const reponse = await traiterMessage(msg, options);

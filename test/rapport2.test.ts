@@ -14,8 +14,15 @@ const voile = (texte: string, supplementaires: Entite[] = [], jamais: string[] =
 
 describe('métiers, lieux et libellés ne deviennent plus des noms', () => {
   it('grille de taux en anglais : aucun métier masqué, même si le modèle s’y trompe', () => {
-    const t = 'Métier\tTaux TS\tTaux TD\nBoilermaker\t52,10\t78,15\nForeman\t55,00\t82,50\nWelder\t49,95\t74,90\nMillwright\t50,00\t75,00';
-    assert.equal(voile(t, ['Boilermaker', 'Foreman', 'Welder', 'Millwright'].map((v) => modele(t, v))), t);
+    const t =
+      'Métier\tTaux TS\tTaux TD\nBoilermaker\t52,10\t78,15\nForeman\t55,00\t82,50\nWelder\t49,95\t74,90\nMillwright\t50,00\t75,00';
+    assert.equal(
+      voile(
+        t,
+        ['Boilermaker', 'Foreman', 'Welder', 'Millwright'].map((v) => modele(t, v)),
+      ),
+      t,
+    );
   });
 
   it('note de distance : une ville n’est pas une personne', () => {
@@ -24,7 +31,8 @@ describe('métiers, lieux et libellés ne deviennent plus des noms', () => {
   });
 
   it('colonne de libellés d’achat : « LOCATION, OUTILLAGE, ROULOTTE » reste lisible', () => {
-    const t = 'Date\tDescription\tMontant\n2026-11-02\tLOCATION, OUTILLAGE, ROULOTTE\t450,00\n2026-11-03\tLOCATION EQUIPEMENT LOURD\t1200,00';
+    const t =
+      'Date\tDescription\tMontant\n2026-11-02\tLOCATION, OUTILLAGE, ROULOTTE\t450,00\n2026-11-03\tLOCATION EQUIPEMENT LOURD\t1200,00';
     assert.equal(voile(t), t);
   });
 
@@ -56,7 +64,10 @@ describe('adresses et entreprise de l’utilisateur', () => {
 
   it('une expression de la liste « jamais » (son entreprise, son adresse) reste visible partout', () => {
     const t = 'Vexo-T inc., 3100, boul. R.L Bédard, Saguenay. Employé : Julie Tremblay';
-    assert.equal(voile(t, [], ['Vexo-T inc., 3100, boul. R.L Bédard']), 'Vexo-T inc., 3100, boul. R.L Bédard, Saguenay. Employé : [PERSONNE_1]');
+    assert.equal(
+      voile(t, [], ['Vexo-T inc., 3100, boul. R.L Bédard']),
+      'Vexo-T inc., 3100, boul. R.L Bédard, Saguenay. Employé : [PERSONNE_1]',
+    );
   });
 });
 
@@ -64,7 +75,10 @@ describe('un client, un jeton', () => {
   it('« X Inc » est une entreprise, même si X ressemble à une personne', () => {
     const t = 'Réquisition : Wojciech Kowalski Inc. Rappel à Kowalski Inc.';
     const r = detecter(t, { supplementaires: [modele(t, 'Wojciech Kowalski', 'PERSONNE', true)] });
-    assert.deepEqual(r.map((e) => `${e.type}:${e.valeur}`), ['ORGANISATION:Wojciech Kowalski Inc.', 'ORGANISATION:Kowalski Inc.']);
+    assert.deepEqual(
+      r.map((e) => `${e.type}:${e.valeur}`),
+      ['ORGANISATION:Wojciech Kowalski Inc.', 'ORGANISATION:Kowalski Inc.'],
+    );
   });
 
   it('avec ou sans forme juridique, d’une page à l’autre : même jeton', () => {
