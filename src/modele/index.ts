@@ -132,11 +132,21 @@ export function entitesDepuisJetons(texte: string, jetons: JetonModele[], decala
 }
 
 /** Détecte les noms de personnes et d'organisations dans un texte normalisé. Lève une erreur si le modèle est indisponible. */
-export async function detecterPersonnes(texte: string, options: { telecharger?: boolean } = {}): Promise<Entite[]> {
+export interface OptionsDetection {
+  telecharger?: boolean;
+  /** Arrête l'analyse entre deux blocs (AbortError). */
+  signal?: AbortSignal;
+  /** Avancement : blocs analysés sur le total. */
+  progres?: (fait: number, total: number) => void;
+}
+
+export async function detecterPersonnes(texte: string, options: OptionsDetection = {}): Promise<Entite[]> {
   const analyser = await chargerModele(options);
   const entites: Entite[] = [];
-  for (const bloc of decouper(texte)) {
-    if (!/\p{Lu}/u.test(bloc.texte)) continue; // pas de majuscule, pas de nom
+  const blocs = decouper(texte).filter((bloc) => /\p{Lu}/u.test(bloc.texte)); // pas de majuscule, pas de nom
+  for (const [k, bloc] of blocs.entries()) {
+    options.signal?.throwIfAborted();
+    options.progres?.(k + 1, blocs.length);
     entites.push(...entitesDepuisJetons(bloc.texte, await analyser(bloc.texte), bloc.debut));
   }
   return entites;

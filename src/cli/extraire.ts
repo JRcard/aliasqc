@@ -1,5 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
 import { extname } from 'node:path';
+import { signaler, type Suivi } from './suivi.ts';
 
 // Variantes Office de même format : modèles (.dotx, .xltx) et fichiers avec macros (.docm, .xlsm).
 const WORD = new Set(['.docx', '.docm', '.dotx', '.dotm']);
@@ -86,16 +87,20 @@ const TEXTE_MINIMUM = 20;
  * PDF : texte de chaque page ; une page sans texte (scannée) passe par l'OCR local.
  * Lève une erreur claire si rien n'a pu être lu, plutôt que de rendre une page vide.
  */
-async function lirePdf(chemin: string): Promise<Document> {
+async function lirePdf(chemin: string, suivi?: Suivi): Promise<Document> {
   const { extractImages, extractText, getDocumentProxy } = await import('unpdf');
   const pdf = await getDocumentProxy(new Uint8Array(readFileSync(chemin)));
   const { text } = await extractText(pdf, { mergePages: false });
   const pages = [...text];
   const pagesOcr: number[] = [];
   let erreurOcr: string | undefined;
+  const scannees = pages.filter((p) => p.replace(/\s/g, '').length < TEXTE_MINIMUM).length;
+  let lues = 0;
 
   for (let i = 0; i < pages.length; i++) {
     if (pages[i]!.replace(/\s/g, '').length >= TEXTE_MINIMUM) continue;
+    // Hors du try : une annulation arrête la lecture, elle n'est pas une erreur d'OCR.
+    signaler(suivi, `OCR de la page ${i + 1}`, ++lues, scannees);
     try {
       const { chargerOcr } = await import('./ocr.ts');
       const ocr = await chargerOcr();
@@ -129,11 +134,11 @@ async function lirePdf(chemin: string): Promise<Document> {
   return { texte, pagesOcr };
 }
 
-/** Comme extraireTexte, avec les pages lues par OCR. */
-export async function extraireDocument(chemin: string): Promise<Document> {
+/** Comme extraireTexte, avec les pages lues par OCR. `suivi` : avancement de l'OCR, page par page, et annulation. */
+export async function extraireDocument(chemin: string, suivi?: Suivi): Promise<Document> {
   if (extname(chemin).toLowerCase() === '.pdf') {
     statSync(chemin);
-    return lirePdf(chemin);
+    return lirePdf(chemin, suivi);
   }
   if (EXCEL.has(extname(chemin).toLowerCase())) return { ...(await lireExcel(chemin)), pagesOcr: [] };
   return { texte: await extraireTexte(chemin), pagesOcr: [] };

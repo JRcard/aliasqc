@@ -9,6 +9,7 @@ import { analyser } from './analyse.ts';
 import { DOCUMENTS, estBinaire, extraireDocument } from './extraire.ts';
 import { lettreColonne } from './lecture.ts';
 import { appliquerSubstituts, substitut } from './substituts.ts';
+import { Annulation, signaler, verifier, type Suivi } from './suivi.ts';
 
 const EXCEL = new Set(['.xlsx', '.xlsm', '.xltx', '.xltm']);
 
@@ -24,6 +25,8 @@ export interface OptionsCopie {
   avecCoffre?: <T>(travail: (coffre: Coffre) => T) => T;
   substituts: boolean;
   modele: boolean;
+  /** Avancement fichier par fichier, et annulation (entre deux fichiers ou deux pages d'OCR). */
+  suivi?: Suivi;
   jamais: readonly string[];
 }
 
@@ -131,7 +134,7 @@ async function copierExcel(
   voiler: (t: string) => Promise<Voile>,
   sousCoffre: <T>(travail: (coffre: Coffre) => T) => T,
 ): Promise<{ octets: Uint8Array; v: Voile }> {
-  const doc = await extraireDocument(chemin);
+  const doc = await extraireDocument(chemin, o.suivi);
   const v = await voiler(doc.texte);
   const src = v.source.split('\n');
   const msk = v.masque.split('\n');
@@ -257,7 +260,7 @@ export async function copier(source: string, o: OptionsCopie): Promise<RapportFi
     o.avecCoffre ? o.avecCoffre(travail) : travail(memoire);
 
   const voiler = async (texte: string): Promise<Voile> => {
-    const a = await analyser(texte, o.modele); // le modèle tourne hors verrou
+    const a = await analyser(texte, o.modele, o.suivi); // le modèle tourne hors verrou
     const { r, masque } = sousCoffre((coffre) => {
       const r = pose(a.source, { coffre, supplementaires: a.supplementaires, jamais: o.jamais });
       return { r, masque: o.substituts ? appliquerSubstituts(r.texte, coffre) : r.texte };
@@ -284,7 +287,8 @@ export async function copier(source: string, o: OptionsCopie): Promise<RapportFi
       .join(sep);
 
   const rapports: RapportFichier[] = [];
-  for (const chemin of fichiers) {
+  for (const [k, chemin] of fichiers.entries()) {
+    verifier(o.suivi);
     const ext = extname(chemin).toLowerCase();
     const rapport: RapportFichier = {
       source: relative(base, chemin) || basename(chemin),
@@ -293,6 +297,7 @@ export async function copier(source: string, o: OptionsCopie): Promise<RapportFi
       parType: {},
       notes: [],
     };
+    signaler(o.suivi, `Copie de « ${rapport.nom} »`, k + 1, fichiers.length); // nom voilé seulement
     rapports.push(rapport);
     try {
       let sortie: Uint8Array | string;
@@ -301,7 +306,7 @@ export async function copier(source: string, o: OptionsCopie): Promise<RapportFi
       if (EXCEL.has(ext)) {
         ({ octets: sortie, v } = await copierExcel(chemin, o, voiler, sousCoffre));
       } else if (DOCUMENTS.has(ext)) {
-        const doc = await extraireDocument(chemin);
+        const doc = await extraireDocument(chemin, o.suivi);
         v = await voiler(doc.texte);
         if (doc.pagesOcr.length > 0) rapport.notes.push(`pages lues par OCR : ${doc.pagesOcr.join(', ')}`);
         cible += '.md';
@@ -321,6 +326,7 @@ export async function copier(source: string, o: OptionsCopie): Promise<RapportFi
       mkdirSync(dirname(destination), { recursive: true });
       writeFileSync(destination, sortie);
     } catch (err) {
+      if (err instanceof Annulation || o.suivi?.signal?.aborted) throw err; // annulé : on arrête tout, rien n'est refusé
       rapport.statut = 'refuse';
       rapport.notes.push(err instanceof Error ? err.message.split('\n')[0]! : String(err));
     }

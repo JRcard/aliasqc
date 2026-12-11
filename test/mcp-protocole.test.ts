@@ -122,3 +122,77 @@ describe('MCP par stdio, comme un client double époque', () => {
     assert.ok(reponses.every((x) => x.result?.['resultType'] === 'complete'));
   });
 });
+
+describe('MCP : progression et annulation', () => {
+  type Notification = { method: string; params: { progressToken: unknown; progress: number; message: string } };
+  const appel = (
+    id: number,
+    name: string,
+    args: Record<string, unknown>,
+    jeton: string,
+    envoyer: (n: object) => void,
+  ) =>
+    traiterMessage(
+      { jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args, _meta: { progressToken: jeton } } },
+      options,
+      envoyer,
+    ) as Promise<Reponse | undefined>;
+
+  it('progression : valeurs qui augmentent, jeton du client, aucune vraie valeur dans les messages', async () => {
+    const fichier = join(temp, 'progression.txt');
+    writeFileSync(fichier, 'Julie Tremblay, NAS 046 454 286');
+    const recues: Notification[] = [];
+    const r = await appel(10, 'lire', { chemin: fichier }, 'p-10', (n) => recues.push(n as Notification));
+    assert.match(String((r?.result?.['content'] as { text: string }[])[0]?.text), /\[PERSONNE_\d+\]/);
+    assert.ok(recues.length >= 3, JSON.stringify(recues));
+    assert.ok(recues.every((n) => n.method === 'notifications/progress' && n.params.progressToken === 'p-10'));
+    assert.ok(recues.every((n, i) => i === 0 || n.params.progress > recues[i - 1]!.params.progress));
+    assert.doesNotMatch(JSON.stringify(recues), /Julie|Tremblay|046/);
+  });
+
+  it('annulation : la copie s’arrête au fichier suivant, aucune réponse ni progression ensuite', async () => {
+    const source = join(temp, 'a-copier');
+    const vers = join(temp, 'a-copier-voile');
+    const { mkdirSync, readdirSync, existsSync } = await import('node:fs');
+    mkdirSync(source);
+    for (let k = 1; k <= 5; k++) writeFileSync(join(source, `note${k}.txt`), `Dossier de Julie Tremblay no ${k}`);
+    let annule = false;
+    let apres = 0;
+    const r = await appel(11, 'copier', { chemin: source, vers }, 'p-11', (n) => {
+      if (annule) apres++;
+      if (!annule && /Copie de/.test((n as Notification).params.message)) {
+        annule = true;
+        void traiterMessage(
+          { jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 11, reason: 'test' } },
+          options,
+        );
+      }
+    });
+    assert.equal(r, undefined); // pas de réponse pour une requête annulée
+    assert.equal(apres, 0);
+    assert.ok((existsSync(vers) ? readdirSync(vers).length : 0) < 5);
+  });
+
+  it('deux lectures du même fichier : annuler l’une n’arrête pas l’autre', async () => {
+    const fichier = join(temp, 'partage.txt');
+    writeFileSync(fichier, 'Marc Gagnon, courriel marc@exemple.ca');
+    let annule = false;
+    const [a, b] = await Promise.all([
+      appel(20, 'lire', { chemin: fichier }, 'p-20', () => {
+        if (annule) return;
+        annule = true;
+        void traiterMessage({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 20 } }, options);
+      }),
+      appel(21, 'lire', { chemin: fichier }, 'p-21', () => {}),
+    ]);
+    assert.equal(a, undefined);
+    assert.match(String((b?.result?.['content'] as { text: string }[])[0]?.text), /\[COURRIEL_\d+\]/);
+  });
+
+  it('une annulation pour une requête inconnue ou terminée est ignorée', async () => {
+    assert.equal(
+      await traiterMessage({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 999 } }, options),
+      undefined,
+    );
+  });
+});

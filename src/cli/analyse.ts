@@ -1,5 +1,6 @@
 import { analyserTableaux, estColonneDeNoms, normaliser } from '../core/index.ts';
 import type { Entite } from '../core/index.ts';
+import { Annulation, signaler, type Suivi } from './suivi.ts';
 
 export interface Analyse {
   /** Texte normalisé (positions des entités). */
@@ -34,14 +35,19 @@ export function pourLeModele(source: string): string {
   return sortie.join('');
 }
 
-/** Normalise le texte et, si demandé, lance le modèle. Ne lève jamais d'erreur : repli sur le niveau 1. */
-export async function analyser(texte: string, avecModele: boolean): Promise<Analyse> {
+/** Normalise le texte et, si demandé, lance le modèle. Sauf annulation, ne lève jamais d'erreur : repli sur le niveau 1. */
+export async function analyser(texte: string, avecModele: boolean, suivi?: Suivi): Promise<Analyse> {
   const source = normaliser(texte);
   if (!avecModele) return { source, supplementaires: [] };
   try {
     const { detecterPersonnes } = await import('../modele/index.ts');
-    return { source, supplementaires: await detecterPersonnes(pourLeModele(source)) };
+    const supplementaires = await detecterPersonnes(pourLeModele(source), {
+      ...(suivi?.signal ? { signal: suivi.signal } : {}),
+      progres: (fait, total) => signaler(suivi, 'Détection des noms par le modèle', fait, total),
+    });
+    return { source, supplementaires };
   } catch (err) {
+    if (suivi?.signal?.aborted) throw new Annulation(); // une annulation n'est pas une panne du modèle
     const raison = err instanceof Error ? err.message.split('\n')[0] : String(err);
     return {
       source,

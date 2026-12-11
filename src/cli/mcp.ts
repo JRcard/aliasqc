@@ -10,6 +10,7 @@ import { modeleActif } from './config.ts';
 import { DOCUMENTS, extraireDocument } from './extraire.ts';
 import { extraire } from './lecture.ts';
 import { appartientAVoile } from './protection.ts';
+import { avecAnnulation, signaler, verifier, type Suivi } from './suivi.ts';
 import { interrogerTableau } from './tableau.ts';
 import { normaliser } from '../core/index.ts';
 
@@ -174,10 +175,26 @@ interface Lecture {
  * tant que le fichier ne change pas et que ses jetons sont encore dans le coffre.
  */
 const cache = new Map<string, { cle: string; lecture: Lecture }>();
-/** Lectures en cours : deux demandes simultanées sur le même fichier partagent le même calcul. */
-const enCours = new Map<string, Promise<Lecture>>();
 
-async function lireVoile(chemin: string, cheminC: string, options: OptionsServeur): Promise<Lecture> {
+/**
+ * Lectures en cours : deux demandes simultanées sur le même fichier partagent le même calcul. Chacune reçoit
+ * la progression ; le calcul n'est arrêté que si toutes celles qui l'attendent ont été annulées.
+ */
+interface LectureEnCours {
+  promesse: Promise<Lecture>;
+  controleur: AbortController;
+  abonnes: Set<NonNullable<Suivi['progres']>>;
+  attentes: number;
+}
+const enCours = new Map<string, LectureEnCours>();
+
+async function lireVoile(
+  chemin: string,
+  cheminC: string,
+  options: OptionsServeur,
+  suivi: Suivi = {},
+): Promise<Lecture> {
+  verifier(suivi);
   const infos = statSync(chemin);
   const cle = `${infos.size}:${infos.mtimeMs}`;
   const enCache = cache.get(chemin);
@@ -185,38 +202,65 @@ async function lireVoile(chemin: string, cheminC: string, options: OptionsServeu
     const coffre = lireCoffre(cheminC) ?? new Coffre();
     if ((enCache.lecture.texte.match(JETON) ?? []).every((j) => coffre.valeur(j) !== undefined)) return enCache.lecture;
   }
-  const deja = enCours.get(chemin);
-  if (deja) return deja;
 
-  const travail = (async () => {
-    const doc = await extraireDocument(chemin);
-    const a = await analyser(doc.texte, options.modele ?? modeleActif());
-    // L'extraction, l'OCR et le modèle tournent en parallèle ; seule l'attribution des jetons se fait sous le
-    // verrou du coffre (partagé avec les autres processus voile), sur le coffre relu du disque.
-    const jamais = lireJamais();
-    const r = modifierCoffre(cheminC, (coffre) =>
-      pose(a.source, { coffre, supplementaires: a.supplementaires, jamais }),
-    );
-    const lecture: Lecture = {
-      source: a.source,
-      texte: r.texte,
-      nbEntites: r.entites.length,
-      pagesOcr: doc.pagesOcr,
-      ...(doc.rangees ? { rangees: doc.rangees } : {}),
-      ...(a.avertissement ? { avertissement: a.avertissement } : {}),
+  let travail = enCours.get(chemin);
+  if (!travail) {
+    const controleur = new AbortController();
+    const abonnes = new Set<NonNullable<Suivi['progres']>>();
+    const interne: Suivi = {
+      signal: controleur.signal,
+      progres: (message, fait, total) => abonnes.forEach((p) => p(message, fait, total)),
     };
-    cache.set(chemin, { cle, lecture });
-    return lecture;
-  })();
-  enCours.set(chemin, travail);
+    const promesse = (async () => {
+      await null; // laisse le premier demandeur s'abonner avant la première étape
+      signaler(interne, 'Lecture du document');
+      const doc = await extraireDocument(chemin, interne);
+      signaler(interne, 'Détection des renseignements personnels');
+      const a = await analyser(doc.texte, options.modele ?? modeleActif(), interne);
+      signaler(interne, 'Attribution des jetons');
+      // L'extraction, l'OCR et le modèle tournent en parallèle ; seule l'attribution des jetons se fait sous le
+      // verrou du coffre (partagé avec les autres processus voile), sur le coffre relu du disque.
+      const jamais = lireJamais();
+      const r = modifierCoffre(cheminC, (coffre) =>
+        pose(a.source, { coffre, supplementaires: a.supplementaires, jamais }),
+      );
+      const lecture: Lecture = {
+        source: a.source,
+        texte: r.texte,
+        nbEntites: r.entites.length,
+        pagesOcr: doc.pagesOcr,
+        ...(doc.rangees ? { rangees: doc.rangees } : {}),
+        ...(a.avertissement ? { avertissement: a.avertissement } : {}),
+      };
+      cache.set(chemin, { cle, lecture });
+      return lecture;
+    })();
+    const nouveau: LectureEnCours = { promesse, controleur, abonnes, attentes: 0 };
+    travail = nouveau;
+    enCours.set(chemin, nouveau);
+    promesse
+      .catch(() => {}) // l'erreur est rendue à ceux qui attendent ; personne n'attend : rien à signaler
+      .finally(() => enCours.get(chemin) === nouveau && enCours.delete(chemin));
+  }
+
+  const t = travail;
+  t.attentes++;
+  if (suivi.progres) t.abonnes.add(suivi.progres);
   try {
-    return await travail;
+    return await avecAnnulation(t.promesse, suivi.signal);
   } finally {
-    enCours.delete(chemin);
+    t.attentes--;
+    if (suivi.progres) t.abonnes.delete(suivi.progres);
+    if (t.attentes === 0 && suivi.signal?.aborted) t.controleur.abort(); // plus personne n'attend : on arrête
   }
 }
 
-async function appelerOutil(nom: string, args: Record<string, unknown>, options: OptionsServeur): Promise<Resultat> {
+async function appelerOutil(
+  nom: string,
+  args: Record<string, unknown>,
+  options: OptionsServeur,
+  suivi: Suivi = {},
+): Promise<Resultat> {
   const cheminC = cheminCoffre(options.coffre);
   const brut = typeof args['chemin'] === 'string' ? args['chemin'] : undefined;
   const chemin = brut === undefined ? undefined : nom === 'ecrire' ? resoudreDestination(brut) : resoudreChemin(brut);
@@ -226,7 +270,7 @@ async function appelerOutil(nom: string, args: Record<string, unknown>, options:
     return texte('voile : fichier interne de voile (coffre ou réglages), ni lu ni écrit par ces outils.', true);
 
   if (nom === 'lire') {
-    const r = await lireVoile(chemin, cheminC, options);
+    const r = await lireVoile(chemin, cheminC, options, suivi);
     const morceau = extraire(r.texte, {
       ...(typeof args['feuille'] === 'string' ? { feuille: args['feuille'] } : {}),
       ...(typeof args['ligne_debut'] === 'number' ? { ligneDebut: args['ligne_debut'] } : {}),
@@ -253,7 +297,7 @@ async function appelerOutil(nom: string, args: Record<string, unknown>, options:
   }
 
   if (nom === 'tableau') {
-    const r = await lireVoile(chemin, cheminC, options);
+    const r = await lireVoile(chemin, cheminC, options, suivi);
     const liste = <T>(v: unknown) => (Array.isArray(v) ? (v as T[]) : undefined);
     const resultat = interrogerTableau(r.source, r.texte, lireCoffre(cheminC) ?? new Coffre(), {
       ...(typeof args['feuille'] === 'string' ? { feuille: args['feuille'] } : {}),
@@ -279,6 +323,7 @@ async function appelerOutil(nom: string, args: Record<string, unknown>, options:
       substituts: args['substituts'] === true,
       modele: options.modele ?? modeleActif(),
       jamais: lireJamais(),
+      suivi,
     });
     const lignes = rapports.map((r) => {
       const types = Object.entries(r.parType)
@@ -346,9 +391,27 @@ const CACHE_LISTE = { ttlMs: 3_600_000, cacheScope: 'public' };
 
 const estObjet = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Traite un message JSON-RPC du protocole MCP. Renvoie la réponse, ou undefined pour une notification. */
-export async function traiterMessage(msg: Message, options: OptionsServeur): Promise<object | undefined> {
-  if (msg.id === undefined || msg.id === null) return undefined; // notification
+/** Appels d'outils en cours, par identifiant de requête : notifications/cancelled les arrête. */
+const appelsEnCours = new Map<string, AbortController>();
+const cleRequete = (id: string | number) => `${typeof id}:${id}`;
+
+/**
+ * Traite un message JSON-RPC du protocole MCP. Renvoie la réponse, ou undefined pour une notification ou une
+ * requête annulée (aucun message n'est envoyé pour elle). `envoyer` : notifications de progression.
+ */
+export async function traiterMessage(
+  msg: Message,
+  options: OptionsServeur,
+  envoyer: (notification: object) => void = () => {},
+): Promise<object | undefined> {
+  if (msg.id === undefined || msg.id === null) {
+    // Notification. Annulation : le travail s'arrête à la prochaine étape (page d'OCR, bloc du modèle, fichier).
+    const id = msg.params?.['requestId'];
+    if (msg.method === 'notifications/cancelled' && (typeof id === 'string' || typeof id === 'number')) {
+      appelsEnCours.get(cleRequete(id))?.abort();
+    }
+    return undefined;
+  }
   const identite = { name: 'voile', version: options.version };
   const meta = estObjet(msg.params?.['_meta']) ? msg.params['_meta'] : undefined;
   const version = meta?.[META_VERSION];
@@ -414,10 +477,37 @@ export async function traiterMessage(msg: Message, options: OptionsServeur): Pro
     case 'tools/call': {
       const nom = String(msg.params?.['name'] ?? '');
       const args = (msg.params?.['arguments'] ?? {}) as Record<string, unknown>;
+      const controleur = new AbortController();
+      const cle = cleRequete(msg.id);
+      appelsEnCours.set(cle, controleur);
+      // Progression, si le client l'a demandée : une valeur qui augmente à chaque étape, et un message lisible.
+      const jeton = meta?.['progressToken'];
+      let etape = 0;
+      let fini = false;
+      const progres =
+        typeof jeton === 'string' || typeof jeton === 'number'
+          ? (message: string, fait?: number, total?: number) => {
+              if (fini || controleur.signal.aborted) return;
+              const detail = fait !== undefined && total !== undefined ? ` (${fait}/${total})` : '';
+              envoyer({
+                jsonrpc: '2.0',
+                method: 'notifications/progress',
+                params: { progressToken: jeton, progress: ++etape, message: `${message}${detail}` },
+              });
+            }
+          : undefined;
       try {
-        return repondre(await appelerOutil(nom, args, options));
+        const resultat = await appelerOutil(nom, args, options, {
+          signal: controleur.signal,
+          ...(progres ? { progres } : {}),
+        });
+        return controleur.signal.aborted ? undefined : repondre(resultat);
       } catch (err) {
+        if (controleur.signal.aborted) return undefined; // annulée : plus aucun message pour cette requête
         return repondre(texte(`voile : ${err instanceof Error ? err.message : String(err)}`, true));
+      } finally {
+        fini = true;
+        appelsEnCours.delete(cle);
       }
     }
     default:
@@ -431,6 +521,8 @@ export function lancerServeurMcp(options: OptionsServeur): Promise<void> {
   console.log = console.error;
   console.info = console.error;
   const lignes = createInterface({ input: process.stdin });
+  // Un message JSON par ligne, sans saut de ligne à l'intérieur (JSON.stringify n'en met pas).
+  const ecrire = (message: object) => process.stdout.write(JSON.stringify(message) + '\n');
   // Chaque demande est traitée dès son arrivée : quatre lectures lancées ensemble avancent ensemble.
   const enVol = new Set<Promise<void>>();
   lignes.on('line', (ligne) => {
@@ -445,8 +537,8 @@ export function lancerServeurMcp(options: OptionsServeur): Promise<void> {
         );
         return;
       }
-      const reponse = await traiterMessage(msg, options);
-      if (reponse) process.stdout.write(JSON.stringify(reponse) + '\n');
+      const reponse = await traiterMessage(msg, options, ecrire);
+      if (reponse) ecrire(reponse);
     })();
     enVol.add(tache);
     void tache.finally(() => enVol.delete(tache));
