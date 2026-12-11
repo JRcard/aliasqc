@@ -67,29 +67,37 @@ function avant(t: string, i: number): string {
 }
 const a = (t: string, i: number): string => (i < t.length ? String.fromCodePoint(t.codePointAt(i)!) : '');
 
-/** Clé d'index : les 3 premiers caractères, une suite d'espaces comptant pour une seule. */
-function cleA(t: string, i: number): string {
-  let cle = '';
-  for (let j = i; j < t.length && cle.length < 3; j++) {
-    if (estEspace(t[j])) {
-      while (estEspace(t[j + 1])) j++;
-      cle += ' ';
-    } else cle += t[j];
+/** Arbre des formes, caractère par caractère. Une espace de la forme accepte une suite d'espaces du texte. */
+interface Noeud {
+  suite: Map<string, Noeud>;
+  /** Formes qui se terminent à ce nœud. */
+  formes: Forme[];
+}
+const noeud = (): Noeud => ({ suite: new Map(), formes: [] });
+
+function inserer(racine: Noeud, f: Forme): void {
+  let n = racine;
+  for (let k = 0; k < f.cible.length; k++) {
+    const c = f.cible[k]!;
+    let suivant = n.suite.get(c);
+    if (!suivant) n.suite.set(c, (suivant = noeud()));
+    n = suivant;
   }
-  return cle;
+  n.formes.push(f);
 }
 
-/** La forme commence-t-elle à la position i ? Renvoie la fin, ou -1. Une espace de la forme accepte une suite d'espaces. */
-function correspond(t: string, i: number, cible: string): number {
+/** Appelle `trouve` pour chaque forme qui commence à la position i, avec la position de sa fin. */
+function parcourir(racine: Noeud, t: string, i: number, trouve: (f: Forme, fin: number) => void): void {
+  let n: Noeud | undefined = racine;
   let j = i;
-  for (let k = 0; k < cible.length; k++) {
-    const c = cible[k]!;
-    if (c === ' ') {
-      if (!estEspace(t[j])) return -1;
+  while (n) {
+    for (const f of n.formes) trouve(f, j);
+    if (j >= t.length) return;
+    if (estEspace(t[j])) {
+      n = n.suite.get(' ');
       while (estEspace(t[j])) j++;
-    } else if (t[j++] !== c) return -1;
+    } else n = n.suite.get(t[j++]!);
   }
-  return j;
 }
 
 /**
@@ -98,8 +106,8 @@ function correspond(t: string, i: number, cible: string): number {
  * - une organisation ou un matricule, tel quel.
  * Sans accents, majuscule obligatoire pour les noms, jamais collé à un tiret (« Lac-Saint-Jean » reste intact).
  *
- * Une seule lecture du texte, quel que soit le nombre de valeurs connues : les formes sont rangées par leurs
- * trois premiers caractères, et chaque début de mot du texte ne consulte que les formes qui commencent pareil.
+ * Une seule lecture du texte, quel que soit le nombre de valeurs connues : les formes sont rangées dans un arbre
+ * de caractères, et chaque début de mot du texte ne suit que les branches qui commencent exactement pareil.
  */
 export function propager(texte: string, connus: Iterable<Connu>, jamais?: ReadonlySet<string>): Entite[] {
   const formes = new Map<string, TypeEntite>();
@@ -127,8 +135,8 @@ export function propager(texte: string, connus: Iterable<Connu>, jamais?: Readon
   }
   if (formes.size === 0) return [];
 
-  // Deux index : sans tenir compte des majuscules (noms, entreprises, adresses) et en les respectant (matricules).
-  const index = { bas: new Map<string, Forme[]>(), casse: new Map<string, Forme[]>() };
+  // Deux arbres : sans tenir compte des majuscules (noms, entreprises, adresses) et en les respectant (matricules).
+  const arbres = { bas: noeud(), casse: noeud() };
   let ordre = 0;
   for (const [forme, type] of formes) {
     const casse = type === 'MATRICULE';
@@ -141,9 +149,7 @@ export function propager(texte: string, connus: Iterable<Connu>, jamais?: Readon
       ordre: ordre++,
       reprise: 0,
     };
-    const idx = casse ? index.casse : index.bas;
-    const cle = f.cible.slice(0, 3);
-    idx.set(cle, [...(idx.get(cle) ?? []), f]);
+    inserer(casse ? arbres.casse : arbres.bas, f);
   }
 
   const plie = plier(texte);
@@ -153,33 +159,27 @@ export function propager(texte: string, connus: Iterable<Connu>, jamais?: Readon
     if (!LETTRE_CHIFFRE.test(a(plie, i))) continue;
     const precedent = avant(plie, i);
     if (precedent && AVANT_INTERDIT.test(precedent)) continue;
-    for (const [src, idx] of [
-      [bas, index.bas],
-      [plie, index.casse],
-    ] as const) {
-      if (idx.size === 0) continue;
-      for (const f of idx.get(cleA(src, i)) ?? []) {
-        if (i < f.reprise || (!f.compose && precedent === '-')) continue;
-        const fin = correspond(src, i, f.cible);
-        if (fin === -1) continue;
-        const suivant = a(plie, fin);
-        if (suivant && LETTRE_CHIFFRE.test(suivant)) continue;
-        if (!f.compose && suivant === '-' && LETTRE.test(a(plie, fin + 1))) continue;
-        f.reprise = fin;
-        if (f.type === 'MATRICULE') {
-          if (canoniqueMatricule(texte.slice(i, fin)) === canoniqueMatricule(f.forme))
-            trouvees.push({ e: entiteMatricule(texte, i, fin, 'propagation'), ordre: f.ordre });
-        } else if (MAJUSCULE_OU_CHIFFRE.test(texte[i]!)) {
-          const e =
-            f.type === 'ORGANISATION'
-              ? entiteOrganisation(texte, i, fin, true, 'propagation')
-              : f.type === 'ADRESSE'
-                ? entiteAdresse(texte, i, fin, 'propagation')
-                : entitePersonne(texte, i, fin, true, 'propagation');
-          trouvees.push({ e, ordre: f.ordre });
-        }
+    const trouve = (f: Forme, fin: number) => {
+      if (i < f.reprise || (!f.compose && precedent === '-')) return;
+      const suivant = a(plie, fin);
+      if (suivant && LETTRE_CHIFFRE.test(suivant)) return;
+      if (!f.compose && suivant === '-' && LETTRE.test(a(plie, fin + 1))) return;
+      f.reprise = fin;
+      if (f.type === 'MATRICULE') {
+        if (canoniqueMatricule(texte.slice(i, fin)) === canoniqueMatricule(f.forme))
+          trouvees.push({ e: entiteMatricule(texte, i, fin, 'propagation'), ordre: f.ordre });
+      } else if (MAJUSCULE_OU_CHIFFRE.test(texte[i]!)) {
+        const e =
+          f.type === 'ORGANISATION'
+            ? entiteOrganisation(texte, i, fin, true, 'propagation')
+            : f.type === 'ADRESSE'
+              ? entiteAdresse(texte, i, fin, 'propagation')
+              : entitePersonne(texte, i, fin, true, 'propagation');
+        trouvees.push({ e, ordre: f.ordre });
       }
-    }
+    };
+    if (arbres.bas.suite.size > 0) parcourir(arbres.bas, bas, i, trouve);
+    if (arbres.casse.suite.size > 0) parcourir(arbres.casse, plie, i, trouve);
   }
   // Même ordre que forme par forme, puis dans l'ordre du texte : à égalité, la résolution garde le même gagnant.
   return trouvees.sort((x, y) => x.ordre - y.ordre || x.e.debut - y.e.debut).map((x) => x.e);

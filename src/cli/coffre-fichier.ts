@@ -117,14 +117,18 @@ export function avecVerrou<T>(chemin: string, travail: () => T): T {
       }
       break;
     } catch (err) {
-      if (code(err) !== 'EEXIST') throw err;
-      if (verrouAbandonne(verrou)) {
+      // Windows : un verrou qu'un autre processus vient d'effacer reste « en cours de suppression » un instant,
+      // et le recréer échoue alors avec EPERM au lieu de EEXIST. On attend, comme pour un verrou tenu.
+      const occupe =
+        code(err) === 'EEXIST' || (process.platform === 'win32' && ['EPERM', 'EACCES', 'EBUSY'].includes(code(err)));
+      if (!occupe) throw err;
+      if (code(err) === 'EEXIST' && verrouAbandonne(verrou)) {
         effacer(verrou);
         continue;
       }
       if (Date.now() - debut > ATTENTE_MAX) {
         throw new Error(
-          `coffre occupé par un autre processus depuis plus de ${ATTENTE_MAX / 1000} s (${verrou}). Si aucune commande voile ne tourne, supprimez ce fichier.`,
+          `coffre occupé par un autre processus depuis plus de ${ATTENTE_MAX / 1000} s (${verrou}, ${code(err)}). Si aucune commande voile ne tourne, supprimez ce fichier.`,
         );
       }
       pause(Math.min(10 * (essai + 1), 200));

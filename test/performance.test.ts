@@ -8,6 +8,21 @@ import { traiterMessage } from '../src/cli/mcp.ts';
 import { Coffre, pose } from '../src/core/index.ts';
 import { xlsx } from './outils/documents.ts';
 
+describe('propagation et jetons liés : le temps suit la taille du texte', () => {
+  it('8 000 noms complets et 8 000 noms seuls à relier : quelques secondes au plus (78 s avant)', () => {
+    const prenoms = ['Julie', 'Marc', 'Nathalie', 'Luc', 'Sophie', 'Pierre', 'Chantal', 'Martin'];
+    const lignes = Array.from(
+      { length: 8000 },
+      (_, i) => `${prenoms[i % 8]} Famille${i}\tVoir avec Famille${(i * 7) % 8000}`,
+    );
+    const debut = performance.now();
+    const r = pose(`Employé\tNotes\n${lignes.join('\n')}`);
+    const duree = performance.now() - debut;
+    assert.equal(r.jetons.filter((j) => j.startsWith('[NOM_PERSONNE_')).length, 8000);
+    assert.ok(duree < 6000, `${Math.round(duree)} ms`);
+  });
+});
+
 describe('propagation : une seule lecture du texte', () => {
   it('8 000 lignes de noms et un coffre de 5 000 entrées : quelques secondes au plus (plus de 20 s avant)', () => {
     const prenoms = ['Julie', 'Marc', 'Nathalie', 'Luc', 'Sophie', 'Pierre', 'Chantal', 'Martin'];

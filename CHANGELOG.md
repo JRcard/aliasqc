@@ -22,7 +22,7 @@
 
 ### Performance
 
-- **Propagation en une seule lecture du texte**, quel que soit le nombre de noms connus. 8 000 lignes de noms : 9,1 s → 0,8 s ; coffre de 5 000 entrées : 9,8 s → 0,6 s ; suite de tests : 18 s → 6 s.
+- **Propagation en une seule lecture du texte**, quel que soit le nombre de noms connus. 8 000 lignes de noms : 9,1 s → 0,8 s ; coffre de 5 000 entrées : 9,8 s → 0,6 s ; suite de tests : 18 s → 4 s.
 
 ### Outils
 

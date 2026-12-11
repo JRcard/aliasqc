@@ -28,41 +28,50 @@ export interface ResultatPose {
 const mots = (v: string) => v.split(/[\s,]+/).filter(Boolean);
 
 /**
- * Rôle d'un mot seul dans un nom complet : prénom (premier mot, ou après la virgule de « NOM, Prénom »)
- * ou nom de famille (dernier mot, ou avant la virgule). Un mot du milieu n'a pas de rôle : pas de lien.
+ * Mots d'un nom complet qui peuvent apparaître seuls, avec leur rôle : nom de famille (dernier mot, ou avant
+ * la virgule de « NOM, Prénom ») puis prénom (premier mot, ou après la virgule). Un mot du milieu n'a pas de rôle.
  */
-function role(partie: string, complet: string): RoleLie | undefined {
-  const c = canoniqueNom(partie);
+function roles(complet: string): [string, RoleLie][] {
   const virgule = complet.indexOf(',');
   if (virgule !== -1) {
     const prenom = mots(complet.slice(virgule + 1))[0];
-    if (c === canoniqueNom(complet.slice(0, virgule))) return 'NOM';
-    return prenom !== undefined && c === canoniqueNom(prenom) ? 'PRENOM' : undefined;
+    return [
+      [canoniqueNom(complet.slice(0, virgule)), 'NOM'],
+      ...(prenom ? [[canoniqueNom(prenom), 'PRENOM'] as [string, RoleLie]] : []),
+    ];
   }
   const m = mots(complet);
-  if (m.length < 2) return undefined;
-  if (c === canoniqueNom(m.at(-1)!)) return 'NOM';
-  return c === canoniqueNom(m[0]!) ? 'PRENOM' : undefined;
+  return [
+    [canoniqueNom(m.at(-1)!), 'NOM'],
+    [canoniqueNom(m[0]!), 'PRENOM'],
+  ];
 }
 
 /**
  * Dans un même document, un nom ou un prénom seul (« Tremblay », « Mme Tremblay », « Julie ») est relié au nom
  * complet qui le contient (« Julie Tremblay »), s'il n'y en a qu'un. Sinon (« Julie Tremblay » et « Marc
  * Tremblay »), pas de lien : on ne devine pas de qui il s'agit. Jamais d'un document à l'autre.
+ * Un index des prénoms et des noms évite de comparer chaque mot seul à chaque nom complet.
  */
 function liens(entites: readonly Entite[]): Map<Entite, { parent: Entite; role: RoleLie }> {
-  const complets = new Map<string, Entite>(); // une personne par forme canonique
-  for (const e of entites)
-    if (e.type === 'PERSONNE' && mots(e.valeur).length >= 2 && !complets.has(e.canonique)) complets.set(e.canonique, e);
+  const index = new Map<string, { parent: Entite; role: RoleLie }[]>();
+  const vus = new Set<string>(); // une personne par forme canonique
+  for (const e of entites) {
+    if (e.type !== 'PERSONNE' || mots(e.valeur).length < 2 || vus.has(e.canonique)) continue;
+    vus.add(e.canonique);
+    for (const [cle, role] of roles(e.valeur)) {
+      const liste = index.get(cle);
+      if (liste) liste.push({ parent: e, role });
+      else index.set(cle, [{ parent: e, role }]);
+    }
+  }
   const res = new Map<Entite, { parent: Entite; role: RoleLie }>();
-  if (complets.size === 0) return res;
+  if (index.size === 0) return res;
   for (const e of entites) {
     if (e.type !== 'PERSONNE' || mots(e.valeur).length !== 1) continue;
-    const candidats = [...complets.values()].flatMap((parent) => {
-      const r = role(e.valeur, parent.valeur);
-      return r ? [{ parent, role: r }] : [];
-    });
-    if (candidats.length === 1) res.set(e, candidats[0]!);
+    const candidats = index.get(canoniqueNom(e.valeur)) ?? [];
+    // Un seul nom complet possible (« Pierre Pierre » compte une fois ; le rôle de nom passe en premier).
+    if (candidats.length > 0 && candidats.every((c) => c.parent === candidats[0]!.parent)) res.set(e, candidats[0]!);
   }
   return res;
 }
