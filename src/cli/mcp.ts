@@ -323,25 +323,94 @@ async function appelerOutil(nom: string, args: Record<string, unknown>, options:
   return texte(`Outil inconnu : ${nom}`, true);
 }
 
+// ── Protocole ─────────────────────────────────────────────────────────────────
+//
+// voile parle les deux époques de MCP (serveur « dual-era » au sens de la spécification) :
+// - moderne (2026-07-28 et après) : sans état, chaque requête porte sa version et les capacités du client
+//   dans _meta ; server/discover annonce les versions prises en charge ;
+// - ancienne (2025-11-25 et avant) : poignée de main initialize, puis requêtes sans _meta.
+
+/** Versions modernes : version et capacités dans le _meta de chaque requête. */
+export const VERSIONS_MODERNES = ['2026-07-28'];
+/** Versions anciennes, négociées par initialize (la plus récente d'abord). */
+export const VERSIONS_ANCIENNES = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+export const VERSIONS = [...VERSIONS_MODERNES, ...VERSIONS_ANCIENNES];
+
+const META_VERSION = 'io.modelcontextprotocol/protocolVersion';
+const META_CAPACITES = 'io.modelcontextprotocol/clientCapabilities';
+const META_SERVEUR = 'io.modelcontextprotocol/serverInfo';
+/** Erreur MCP « UnsupportedProtocolVersion ». */
+const VERSION_NON_PRISE_EN_CHARGE = -32022;
+/** La liste des outils ne change jamais pendant la vie du processus : le client peut la garder une heure. */
+const CACHE_LISTE = { ttlMs: 3_600_000, cacheScope: 'public' };
+
+const estObjet = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
 /** Traite un message JSON-RPC du protocole MCP. Renvoie la réponse, ou undefined pour une notification. */
 export async function traiterMessage(msg: Message, options: OptionsServeur): Promise<object | undefined> {
-  const repondre = (result: unknown) => ({ jsonrpc: '2.0', id: msg.id, result });
-  const echouer = (code: number, message: string) => ({ jsonrpc: '2.0', id: msg.id, error: { code, message } });
   if (msg.id === undefined || msg.id === null) return undefined; // notification
+  const identite = { name: 'voile', version: options.version };
+  const meta = estObjet(msg.params?.['_meta']) ? msg.params['_meta'] : undefined;
+  const version = meta?.[META_VERSION];
+  const moderne = version !== undefined;
+
+  const echouer = (code: number, message: string, data?: unknown) => ({
+    jsonrpc: '2.0',
+    id: msg.id,
+    error: { code, message, ...(data === undefined ? {} : { data }) },
+  });
+  // Réponse moderne : resultType obligatoire, identité du serveur dans _meta. Une réponse ancienne reste telle quelle.
+  const repondre = (result: Record<string, unknown>) => ({
+    jsonrpc: '2.0',
+    id: msg.id,
+    result: moderne ? { resultType: 'complete', ...result, _meta: { [META_SERVEUR]: identite } } : result,
+  });
+
+  if (moderne) {
+    if (typeof version !== 'string' || !VERSIONS.includes(version)) {
+      return echouer(VERSION_NON_PRISE_EN_CHARGE, 'Unsupported protocol version', {
+        supported: VERSIONS,
+        requested: version,
+      });
+    }
+    if (!estObjet(meta?.[META_CAPACITES])) {
+      return echouer(
+        -32602,
+        `Requête mal formée : _meta["${META_CAPACITES}"] manque (obligatoire avec la version ${version}).`,
+      );
+    }
+  }
 
   switch (msg.method) {
-    case 'initialize':
+    case 'server/discover':
+      return {
+        jsonrpc: '2.0',
+        id: msg.id,
+        result: {
+          resultType: 'complete',
+          supportedVersions: VERSIONS,
+          capabilities: { tools: {} },
+          instructions: INSTRUCTIONS,
+          ...CACHE_LISTE,
+          _meta: { [META_SERVEUR]: identite },
+        },
+      };
+    case 'initialize': {
+      // Époque ancienne : on renvoie la version demandée si on la connaît, sinon la plus récente qu'on connaisse.
+      const demandee = msg.params?.['protocolVersion'];
+      const choisie =
+        typeof demandee === 'string' && VERSIONS_ANCIENNES.includes(demandee) ? demandee : VERSIONS_ANCIENNES[0]!;
       return repondre({
-        protocolVersion:
-          typeof msg.params?.['protocolVersion'] === 'string' ? msg.params['protocolVersion'] : '2025-06-18',
+        protocolVersion: choisie,
         capabilities: { tools: {} },
-        serverInfo: { name: 'voile', version: options.version },
+        serverInfo: identite,
         instructions: INSTRUCTIONS,
       });
+    }
     case 'ping':
       return repondre({});
     case 'tools/list':
-      return repondre({ tools: OUTILS });
+      return repondre({ tools: OUTILS, ...(moderne ? CACHE_LISTE : {}) });
     case 'tools/call': {
       const nom = String(msg.params?.['name'] ?? '');
       const args = (msg.params?.['arguments'] ?? {}) as Record<string, unknown>;
