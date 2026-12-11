@@ -42,6 +42,8 @@ interface Voile {
   source: string;
   masque: string;
   entites: Entite[];
+  /** Jeton posé pour chaque entité (même ordre). */
+  jetons: string[];
   avertissement?: string;
 }
 
@@ -86,11 +88,11 @@ function motif(valeurs: Iterable<string>, drapeaux = 'gu'): RegExp | undefined {
 function remplacements(v: Voile, coffre: Coffre, substituts: boolean): Map<string, string> {
   const res = new Map<string, string>();
   const parJeton = new Map(coffre.entrees().map((x) => [x.jeton, x]));
-  for (const e of v.entites) {
-    const jeton = coffre.jetonPour(e.type, e.valeur, e.canonique, e.fiable);
+  v.entites.forEach((e, i) => {
+    const jeton = v.jetons[i]!; // le jeton déjà posé dans le texte (lié ou non), jamais un nouveau
     const entree = parJeton.get(jeton);
     res.set(e.valeur, substituts && entree ? substitut(entree) : jeton);
-  }
+  });
   return res;
 }
 
@@ -230,7 +232,7 @@ export async function copier(source: string, o: OptionsCopie): Promise<RapportFi
       const r = pose(a.source, { coffre, supplementaires: a.supplementaires, jamais: o.jamais });
       return { r, masque: o.substituts ? appliquerSubstituts(r.texte, coffre) : r.texte };
     });
-    return { source: a.source, masque, entites: r.entites, ...(a.avertissement ? { avertissement: a.avertissement } : {}) };
+    return { source: a.source, masque, entites: r.entites, jetons: r.jetons, ...(a.avertissement ? { avertissement: a.avertissement } : {}) };
   };
   /** Un nom de fichier peut contenir un nom : « Paie Julie Tremblay.xlsx ». Dossiers compris. */
   const nomVoile = (chemin: string) =>

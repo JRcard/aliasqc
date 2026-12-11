@@ -153,7 +153,7 @@ describe('deuxième revue', () => {
 
   it('une vraie personne (colonne de noms) avant une distance n’est pas apprise comme lieu', () => {
     const t = 'Nom\tNote\nPierre Dubuc\tDUBUC 35 KM\nJulie Roy\tvu par Dubuc';
-    assert.match(voile(t), /vu par \[PERSONNE_\d+\]/);
+    assert.match(voile(t), /vu par \[(?:NOM_|PRENOM_)?PERSONNE_\d+\]/);
   });
 
   it('pouces et fractions : ligne d’article, même pour un mot propagé d’un ancien coffre', () => {

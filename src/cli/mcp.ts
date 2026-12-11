@@ -20,6 +20,7 @@ const INSTRUCTIONS = `voile protège les renseignements personnels et confidenti
 - Pour produire des versions sans renseignements personnels de documents (par exemple pour les garder dans un dépôt git à la place des originaux), utilise l'outil « copier » : Excel et CSV gardent leur format (feuilles, formules, mise en forme), PDF et Word deviennent des .md voilés. Ne réécris pas les fichiers toi-même.
 - Si « lire » échoue sur un PDF scanné, ne le lis pas autrement (pas de Read, pas d'image) : explique-le à l'utilisateur.
 - Le texte reçu contient des jetons comme [PERSONNE_1], [ORGANISATION_2] ou [NAS_1] à la place des vraies valeurs. Garde-les exactement tels quels, ne les invente pas, ne les modifie pas.
+- [NOM_PERSONNE_1] est le nom de famille seul de [PERSONNE_1], et [PRENOM_PERSONNE_1] son prénom seul : c'est la même personne. Deux jetons [PERSONNE_n] différents peuvent quand même désigner la même personne (nom écrit seul, ou dans un autre document).
 - Pour produire un fichier à partir de ces données, utilise l'outil « ecrire » de voile : il remet les vraies valeurs sur le poste de l'utilisateur, sans que tu les voies.
 - Ne cherche jamais à lire le coffre de voile ni le dossier ~/.voile, et ne lance pas « voile leve » : ils contiennent ou affichent les vraies valeurs.`;
 

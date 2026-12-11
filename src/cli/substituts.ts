@@ -29,13 +29,22 @@ function luhnComplete(debut: string): string {
 
 const pad = (n: number, l: number) => String(n).padStart(l, '0').slice(-l);
 
+/** Nom fictif de la personne n : « Basile Exemple ». */
+const nomFictif = (n: number) =>
+  `${PRENOMS[n % PRENOMS.length]} ${NOMS[Math.floor(n / PRENOMS.length) % NOMS.length]}${n >= PRENOMS.length * NOMS.length ? ` ${n}` : ''}`;
+
 export function substitut(e: EntreeCoffre): string {
   const n = Number(/_(\d+)\]$/.exec(e.jeton)?.[1] ?? 0);
   const v = e.valeur;
+  const casse = (t: string) => (v === v.toUpperCase() ? t.toUpperCase() : t);
   switch (e.type) {
     case 'PERSONNE': {
-      const nom = `${PRENOMS[n % PRENOMS.length]} ${NOMS[Math.floor(n / PRENOMS.length) % NOMS.length]}${n >= PRENOMS.length * NOMS.length ? ` ${n}` : ''}`;
-      return v === v.toUpperCase() ? nom.toUpperCase() : nom;
+      if (e.role) {
+        // Jeton lié : la même partie du nom fictif de la personne (« Exemple » pour le nom de « Basile Exemple »).
+        const [prenom = '', ...nom] = nomFictif(n).split(' ');
+        return casse(e.role === 'PRENOM' ? prenom : nom.join(' '));
+      }
+      return casse(nomFictif(n));
     }
     case 'ORGANISATION':
       return `Entreprise Fictive ${n}${/inc\.?$/i.test(v) ? ' inc.' : ''}`;

@@ -10,7 +10,14 @@ export interface EntreeCoffre {
   fiable?: boolean;
   /** D'où vient la détection (colonne, civilite, prenom-nom, modele…), pour comprendre un faux positif. */
   source?: string;
+  /** Jeton lié : le nom complet dont cette valeur est une partie (« [PERSONNE_1] »). */
+  lien?: string;
+  /** Partie du nom complet : nom de famille ou prénom. */
+  role?: RoleLie;
 }
+
+/** « Tremblay » seul est le NOM de [PERSONNE_1] (« Julie Tremblay ») : jeton [NOM_PERSONNE_1]. */
+export type RoleLie = 'NOM' | 'PRENOM';
 
 export interface CoffreJSON {
   version: 1;
@@ -33,8 +40,7 @@ export class Coffre {
   #revision = 0;
 
   jetonPour(type: TypeEntite, valeur: string, canonique: string, fiable = false, source?: string): string {
-    const cle = `${type}\u0000${canonique}`;
-    const existant = this.#parCle.get(cle);
+    const existant = this.#parCle.get(cleDe({ type, canonique }));
     if (existant) {
       const entree = this.#parJeton.get(existant)!;
       if (fiable && !entree.fiable) {
@@ -51,6 +57,21 @@ export class Coffre {
     return jeton;
   }
 
+  /**
+   * Jeton d'une partie d'un nom complet déjà dans le coffre : « Tremblay » seul, nom de [PERSONNE_1], devient
+   * [NOM_PERSONNE_1]. L'IA voit ainsi qu'il s'agit de la même personne. Renvoie undefined si ce rôle est déjà
+   * pris par une autre valeur (on garde alors un jeton ordinaire : un jeton ne désigne jamais deux valeurs).
+   */
+  jetonLie(parent: string, role: RoleLie, valeur: string, canonique: string, source?: string): string | undefined {
+    const entreeParent = this.#parJeton.get(parent);
+    if (!entreeParent || entreeParent.lien) return undefined;
+    const jeton = `[${role}_${parent.slice(1, -1)}]`;
+    const existant = this.#parJeton.get(jeton);
+    if (existant) return existant.canonique === canonique ? jeton : undefined;
+    this.#ajouter({ jeton, type: entreeParent.type, valeur, canonique, lien: parent, role, ...(source ? { source } : {}) });
+    return jeton;
+  }
+
   /** Valeurs fiables à reconnaître dans les documents suivants (noms, organisations, matricules). */
   connus(): { type: TypeEntite; valeur: string }[] {
     return [...this.#parJeton.values()].filter((e) => e.fiable).map(({ type, valeur, source }) => ({ type, valeur, ...(source ? { source } : {}) }));
@@ -63,14 +84,16 @@ export class Coffre {
 
   /**
    * Retire une entrée par son jeton (« [PERSONNE_2] ») ou sa valeur (« Date », sans tenir compte
-   * des majuscules). Renvoie les entrées retirées.
+   * des majuscules), avec les jetons liés à un nom complet retiré. Renvoie les entrées retirées.
    */
   retirer(jetonOuValeur: string): EntreeCoffre[] {
     const cible = jetonOuValeur.trim().toLowerCase();
-    const retirees = [...this.#parJeton.values()].filter((e) => e.jeton.toLowerCase() === cible || e.valeur.toLowerCase() === cible);
+    const visees = [...this.#parJeton.values()].filter((e) => e.jeton.toLowerCase() === cible || e.valeur.toLowerCase() === cible);
+    const parents = new Set(visees.map((e) => e.jeton));
+    const retirees = [...this.#parJeton.values()].filter((e) => parents.has(e.jeton) || (e.lien !== undefined && parents.has(e.lien)));
     for (const e of retirees) {
       this.#parJeton.delete(e.jeton);
-      this.#parCle.delete(`${e.type}\u0000${e.canonique}`);
+      if (this.#parCle.get(cleDe(e)) === e.jeton) this.#parCle.delete(cleDe(e));
     }
     if (retirees.length > 0) this.#revision++;
     return retirees;
@@ -117,7 +140,9 @@ export class Coffre {
 
   #ajouter(e: EntreeCoffre): void {
     this.#parJeton.set(e.jeton, e);
-    this.#parCle.set(`${e.type}\u0000${e.canonique}`, e.jeton);
+    if (!e.lien) this.#parCle.set(cleDe(e), e.jeton); // un jeton lié ne sert jamais hors de son nom complet
     this.#revision++;
   }
 }
+
+const cleDe = (e: { type: TypeEntite; canonique: string }) => `${e.type}\u0000${e.canonique}`;

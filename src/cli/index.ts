@@ -124,7 +124,8 @@ function coffre(action: string | undefined, args: string[], chemin: string, jama
       return 0;
     }
     for (const e of c.entrees()) {
-      process.stdout.write(`${e.jeton.padEnd(20)} ${apercu(e.valeur).padEnd(28)} ${(e.fiable ? 'reconnu partout' : 'local').padEnd(16)} ${e.source ?? ''}\n`);
+      const lien = e.lien ? `  (${e.role === 'PRENOM' ? 'prénom' : 'nom'} de ${e.lien})` : '';
+      process.stdout.write(`${e.jeton.padEnd(22)} ${apercu(e.valeur).padEnd(28)} ${(e.fiable ? 'reconnu partout' : 'local').padEnd(16)} ${e.source ?? ''}${lien}\n`);
     }
     process.stderr.write(`${c.taille} entrée(s). Aperçus seulement : les vraies valeurs ne s'affichent pas.\n`);
     return 0;
