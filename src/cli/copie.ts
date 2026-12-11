@@ -3,8 +3,8 @@
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { normaliser, pose } from '../core/index.ts';
-import type { Coffre, Entite } from '../core/index.ts';
+import { Coffre, normaliser, pose } from '../core/index.ts';
+import type { Entite } from '../core/index.ts';
 import { analyser } from './analyse.ts';
 import { DOCUMENTS, estBinaire, extraireDocument } from './extraire.ts';
 import { lettreColonne } from './lecture.ts';
@@ -15,12 +15,16 @@ const EXCEL = new Set(['.xlsx', '.xlsm', '.xltx', '.xltm']);
 export interface OptionsCopie {
   /** Dossier de sortie (créé au besoin ; jamais le dossier source). */
   vers: string;
-  coffre: Coffre;
+  /** Coffre en mémoire (tests, bibliothèque). Ignoré si `avecCoffre` est donné. */
+  coffre?: Coffre;
+  /**
+   * Accès au coffre partagé : chaque attribution de jetons passe par là (relecture sous verrou,
+   * enregistrement aussitôt). Voir modifierCoffre.
+   */
+  avecCoffre?: <T>(travail: (coffre: Coffre) => T) => T;
   substituts: boolean;
   modele: boolean;
   jamais: readonly string[];
-  /** Appelé après chaque fichier (pour enregistrer le coffre au fur et à mesure). */
-  apresFichier?: () => void;
 }
 
 export interface RapportFichier {
@@ -79,13 +83,13 @@ function motif(valeurs: Iterable<string>, drapeaux = 'gu'): RegExp | undefined {
 }
 
 /** Valeur d'origine → remplacement (jeton ou substitut), pour chaque entité masquée. */
-function remplacements(v: Voile, o: OptionsCopie): Map<string, string> {
+function remplacements(v: Voile, coffre: Coffre, substituts: boolean): Map<string, string> {
   const res = new Map<string, string>();
-  const parJeton = new Map(o.coffre.entrees().map((x) => [x.jeton, x]));
+  const parJeton = new Map(coffre.entrees().map((x) => [x.jeton, x]));
   for (const e of v.entites) {
-    const jeton = o.coffre.jetonPour(e.type, e.valeur, e.canonique, e.fiable);
+    const jeton = coffre.jetonPour(e.type, e.valeur, e.canonique, e.fiable);
     const entree = parJeton.get(jeton);
-    res.set(e.valeur, o.substituts && entree ? substitut(entree) : jeton);
+    res.set(e.valeur, substituts && entree ? substitut(entree) : jeton);
   }
   return res;
 }
@@ -112,7 +116,12 @@ export function nettoyerXml(xml: string, re: RegExp | undefined, table: Map<stri
  * mêmes remplacements ; auteur du fichier → effacé. Puis un filet de sécurité cherche chaque valeur
  * remplacée dans toutes les parties : s'il en reste une, la copie est refusée.
  */
-async function copierExcel(chemin: string, o: OptionsCopie, voiler: (t: string) => Promise<Voile>): Promise<{ octets: Uint8Array; v: Voile }> {
+async function copierExcel(
+  chemin: string,
+  o: OptionsCopie,
+  voiler: (t: string) => Promise<Voile>,
+  sousCoffre: <T>(travail: (coffre: Coffre) => T) => T,
+): Promise<{ octets: Uint8Array; v: Voile }> {
   const doc = await extraireDocument(chemin);
   const v = await voiler(doc.texte);
   const src = v.source.split('\n');
@@ -136,7 +145,7 @@ async function copierExcel(chemin: string, o: OptionsCopie, voiler: (t: string) 
     });
   });
 
-  const table = remplacements(v, o);
+  const table = sousCoffre((coffre) => remplacements(v, coffre, o.substituts));
   const re = motif(table.keys());
   const parties = unzipSync(new Uint8Array(readFileSync(chemin)));
   const texte = (nom: string) => (parties[nom] ? strFromU8(parties[nom]!) : undefined);
@@ -212,10 +221,15 @@ export async function copier(source: string, o: OptionsCopie): Promise<RapportFi
   }
   const fichiers = estDossier ? lister(racine, vers) : [racine];
 
+  const memoire = o.coffre ?? new Coffre();
+  const sousCoffre = <T,>(travail: (coffre: Coffre) => T): T => (o.avecCoffre ? o.avecCoffre(travail) : travail(memoire));
+
   const voiler = async (texte: string): Promise<Voile> => {
-    const a = await analyser(texte, o.modele);
-    const r = pose(a.source, { coffre: o.coffre, supplementaires: a.supplementaires, jamais: o.jamais });
-    const masque = o.substituts ? appliquerSubstituts(r.texte, o.coffre) : r.texte;
+    const a = await analyser(texte, o.modele); // le modèle tourne hors verrou
+    const { r, masque } = sousCoffre((coffre) => {
+      const r = pose(a.source, { coffre, supplementaires: a.supplementaires, jamais: o.jamais });
+      return { r, masque: o.substituts ? appliquerSubstituts(r.texte, coffre) : r.texte };
+    });
     return { source: a.source, masque, entites: r.entites, ...(a.avertissement ? { avertissement: a.avertissement } : {}) };
   };
   /** Un nom de fichier peut contenir un nom : « Paie Julie Tremblay.xlsx ». Dossiers compris. */
@@ -224,8 +238,10 @@ export async function copier(source: string, o: OptionsCopie): Promise<RapportFi
       .split(sep)
       .map((morceau) => {
         const ext = extname(morceau);
-        const r = pose(normaliser(morceau.slice(0, morceau.length - ext.length)), { coffre: o.coffre, jamais: o.jamais }).texte;
-        return (o.substituts ? appliquerSubstituts(r, o.coffre) : r) + ext;
+        return sousCoffre((coffre) => {
+          const r = pose(normaliser(morceau.slice(0, morceau.length - ext.length)), { coffre, jamais: o.jamais }).texte;
+          return (o.substituts ? appliquerSubstituts(r, coffre) : r) + ext;
+        });
       })
       .join(sep);
 
@@ -239,7 +255,7 @@ export async function copier(source: string, o: OptionsCopie): Promise<RapportFi
       let cible = nomVoile(chemin);
       let v: Voile;
       if (EXCEL.has(ext)) {
-        ({ octets: sortie, v } = await copierExcel(chemin, o, voiler));
+        ({ octets: sortie, v } = await copierExcel(chemin, o, voiler, sousCoffre));
       } else if (DOCUMENTS.has(ext)) {
         const doc = await extraireDocument(chemin);
         v = await voiler(doc.texte);
@@ -263,8 +279,6 @@ export async function copier(source: string, o: OptionsCopie): Promise<RapportFi
     } catch (err) {
       rapport.statut = 'refuse';
       rapport.notes.push(err instanceof Error ? err.message.split('\n')[0]! : String(err));
-    } finally {
-      o.apresFichier?.();
     }
   }
   return rapports;

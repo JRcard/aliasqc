@@ -15,6 +15,11 @@ export interface EntreeCoffre {
 export interface CoffreJSON {
   version: 1;
   entrees: EntreeCoffre[];
+  /**
+   * Dernier numéro attribué par type. Un jeton retiré n'est jamais redonné à une autre valeur : une IA qui
+   * l'a déjà vu le relierait à la mauvaise personne. Absent des coffres plus anciens (déduit des entrées).
+   */
+  compteurs?: Record<string, number>;
 }
 
 /**
@@ -25,13 +30,17 @@ export class Coffre {
   #parJeton = new Map<string, EntreeCoffre>();
   #parCle = new Map<string, string>();
   #compteurs = new Map<string, number>();
+  #revision = 0;
 
   jetonPour(type: TypeEntite, valeur: string, canonique: string, fiable = false, source?: string): string {
     const cle = `${type}\u0000${canonique}`;
     const existant = this.#parCle.get(cle);
     if (existant) {
       const entree = this.#parJeton.get(existant)!;
-      if (fiable && !entree.fiable) entree.fiable = true;
+      if (fiable && !entree.fiable) {
+        entree.fiable = true;
+        this.#revision++;
+      }
       return existant;
     }
 
@@ -63,6 +72,7 @@ export class Coffre {
       this.#parJeton.delete(e.jeton);
       this.#parCle.delete(`${e.type}\u0000${e.canonique}`);
     }
+    if (retirees.length > 0) this.#revision++;
     return retirees;
   }
 
@@ -79,8 +89,13 @@ export class Coffre {
     return this.#parJeton.size;
   }
 
+  /** Augmente à chaque changement : sert à n'enregistrer le coffre que s'il a changé. */
+  get revision(): number {
+    return this.#revision;
+  }
+
   toJSON(): CoffreJSON {
-    return { version: 1, entrees: [...this.#parJeton.values()] };
+    return { version: 1, entrees: [...this.#parJeton.values()], compteurs: Object.fromEntries(this.#compteurs) };
   }
 
   static depuisJSON(donnees: CoffreJSON): Coffre {
@@ -93,11 +108,16 @@ export class Coffre {
       const n = Number(/_(\d+)\]$/.exec(e.jeton)?.[1] ?? 0);
       coffre.#compteurs.set(e.type, Math.max(n, coffre.#compteurs.get(e.type) ?? 0));
     }
+    for (const [type, n] of Object.entries(donnees.compteurs ?? {})) {
+      if (Number.isInteger(n)) coffre.#compteurs.set(type, Math.max(n, coffre.#compteurs.get(type) ?? 0));
+    }
+    coffre.#revision = 0;
     return coffre;
   }
 
   #ajouter(e: EntreeCoffre): void {
     this.#parJeton.set(e.jeton, e);
     this.#parCle.set(`${e.type}\u0000${e.canonique}`, e.jeton);
+    this.#revision++;
   }
 }

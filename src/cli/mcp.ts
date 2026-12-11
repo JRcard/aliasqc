@@ -5,7 +5,7 @@ import { Coffre, leve, pose } from '../core/index.ts';
 import { analyser } from './analyse.ts';
 import { lireJamais } from './jamais-fichier.ts';
 import { resoudreChemin, resoudreDestination } from './chemins.ts';
-import { cheminCoffre, ecrireCoffre, lireCoffre } from './coffre-fichier.ts';
+import { cheminCoffre, lireCoffre, modifierCoffre } from './coffre-fichier.ts';
 import { modeleActif } from './config.ts';
 import { DOCUMENTS, extraireDocument } from './extraire.ts';
 import { extraire } from './lecture.ts';
@@ -141,17 +141,6 @@ const cache = new Map<string, { cle: string; lecture: Lecture }>();
 /** Lectures en cours : deux demandes simultanées sur le même fichier partagent le même calcul. */
 const enCours = new Map<string, Promise<Lecture>>();
 
-/**
- * Verrou du coffre : l'attribution des jetons passe une lecture à la fois, sinon deux lectures
- * simultanées donneraient le même numéro à deux personnes. Le reste (extraction, OCR, modèle) est parallèle.
- */
-let fileCoffre: Promise<unknown> = Promise.resolve();
-function avecCoffre<T>(travail: () => T): Promise<T> {
-  const suite = fileCoffre.then(travail);
-  fileCoffre = suite.catch(() => {});
-  return suite;
-}
-
 async function lireVoile(chemin: string, cheminC: string, options: OptionsServeur): Promise<Lecture> {
   const infos = statSync(chemin);
   const cle = `${infos.size}:${infos.mtimeMs}`;
@@ -166,12 +155,10 @@ async function lireVoile(chemin: string, cheminC: string, options: OptionsServeu
   const travail = (async () => {
     const doc = await extraireDocument(chemin);
     const a = await analyser(doc.texte, options.modele ?? modeleActif());
-    const r = await avecCoffre(() => {
-      const coffre = lireCoffre(cheminC) ?? new Coffre();
-      const resultat = pose(a.source, { coffre, supplementaires: a.supplementaires, jamais: lireJamais() });
-      ecrireCoffre(cheminC, resultat.coffre);
-      return resultat;
-    });
+    // L'extraction, l'OCR et le modèle tournent en parallèle ; seule l'attribution des jetons se fait sous le
+    // verrou du coffre (partagé avec les autres processus voile), sur le coffre relu du disque.
+    const jamais = lireJamais();
+    const r = modifierCoffre(cheminC, (coffre) => pose(a.source, { coffre, supplementaires: a.supplementaires, jamais }));
     const lecture: Lecture = {
       source: a.source,
       texte: r.texte,
@@ -238,17 +225,12 @@ async function appelerOutil(nom: string, args: Record<string, unknown>, options:
   if (nom === 'copier') {
     const { copier } = await import('./copie.ts');
     const vers = typeof args['vers'] === 'string' ? resoudreDestination(args['vers']) : `${chemin.replace(/[\\/]+$/, '')}-voile`;
-    // Toute la copie passe sous le verrou du coffre : elle attribue beaucoup de jetons.
-    const rapports = await avecCoffre(async () => {
-      const coffre = lireCoffre(cheminC) ?? new Coffre();
-      return copier(chemin, {
-        vers,
-        coffre,
-        substituts: args['substituts'] === true,
-        modele: options.modele ?? modeleActif(),
-        jamais: lireJamais(),
-        apresFichier: () => ecrireCoffre(cheminC, coffre),
-      });
+    const rapports = await copier(chemin, {
+      vers,
+      avecCoffre: (travail) => modifierCoffre(cheminC, travail),
+      substituts: args['substituts'] === true,
+      modele: options.modele ?? modeleActif(),
+      jamais: lireJamais(),
     });
     const lignes = rapports.map((r) => {
       const types = Object.entries(r.parType).map(([t, n]) => `${n} ${t}`).join(', ');

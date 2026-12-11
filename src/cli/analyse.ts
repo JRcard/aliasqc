@@ -1,6 +1,5 @@
-import { analyserTableaux, Coffre, estColonneDeNoms, normaliser, pose } from '../core/index.ts';
-import type { Entite, ResultatPose } from '../core/index.ts';
-import { lireJamais } from './jamais-fichier.ts';
+import { analyserTableaux, estColonneDeNoms, normaliser } from '../core/index.ts';
+import type { Entite } from '../core/index.ts';
 
 export interface Analyse {
   /** Texte normalisé (positions des entités). */
@@ -46,15 +45,4 @@ export async function analyser(texte: string, avecModele: boolean): Promise<Anal
     const raison = err instanceof Error ? err.message.split('\n')[0] : String(err);
     return { source, supplementaires: [], avertissement: `modèle de détection des noms indisponible (${raison}) ; dictionnaire et règles seulement` };
   }
-}
-
-export async function poseComplete(
-  texte: string,
-  coffre: Coffre,
-  avecModele: boolean,
-  jamais: readonly string[] = lireJamais(),
-): Promise<ResultatPose & { avertissement?: string }> {
-  const a = await analyser(texte, avecModele);
-  const r = pose(a.source, { coffre, supplementaires: a.supplementaires, jamais });
-  return a.avertissement ? { ...r, avertissement: a.avertissement } : r;
 }

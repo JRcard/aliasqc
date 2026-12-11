@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { extname } from 'node:path';
 import { parseArgs } from 'node:util';
-import { Coffre, detecter, leve } from '../core/index.ts';
+import { detecter, leve, pose } from '../core/index.ts';
 import type { Entite } from '../core/index.ts';
-import { analyser, poseComplete } from './analyse.ts';
+import { analyser } from './analyse.ts';
 import { apercu } from './apercu.ts';
-import { cheminCoffre, ecrireCoffre, lireCoffre } from './coffre-fichier.ts';
+import { cheminCoffre, lireCoffre, modifierCoffre, oublierCoffre } from './coffre-fichier.ts';
 import { cheminConfig, ecrireConfig, modeleActif } from './config.ts';
 import { resoudreChemin } from './chemins.ts';
 import { DOCUMENTS, extraireDocument } from './extraire.ts';
@@ -133,8 +133,7 @@ function coffre(action: string | undefined, args: string[], chemin: string, jama
     const cible = args.join(' ').trim();
     if (!cible) throw new ErreurUtilisateur('Indiquez la valeur ou le jeton à retirer, par exemple : voile coffre retirer "Date"');
     if (!c) throw new ErreurUtilisateur(`Aucun coffre à ${chemin}.`);
-    const retirees = c.retirer(cible);
-    ecrireCoffre(chemin, c);
+    const retirees = modifierCoffre(chemin, (coffre) => coffre.retirer(cible));
     process.stderr.write(retirees.length > 0 ? `${retirees.length} entrée(s) retirée(s) : ${retirees.map((e) => e.jeton).join(', ')}\n` : `Rien à retirer pour « ${cible} ».\n`);
     if (jamais && !cible.startsWith('[')) {
       ajouterJamais(cible);
@@ -183,9 +182,11 @@ async function main(argv: string[]): Promise<number> {
       return scan(await lireEntree(fichier), fichier, values.json ?? false, modeleActif(values['sans-modele']), cheminCoffre(values.coffre));
 
     case 'pose': {
-      const resultat = await poseComplete(await lireEntree(fichier), lireCoffre(coffreChemin) ?? new Coffre(), modeleActif(values['sans-modele']));
-      if (resultat.avertissement) process.stderr.write(`Attention : ${resultat.avertissement}.\n`);
-      ecrireCoffre(coffreChemin, resultat.coffre);
+      // Le modèle tourne hors verrou ; seule l'attribution des jetons se fait sous verrou, sur le coffre relu.
+      const a = await analyser(await lireEntree(fichier), modeleActif(values['sans-modele']));
+      if (a.avertissement) process.stderr.write(`Attention : ${a.avertissement}.\n`);
+      const jamais = lireJamais();
+      const resultat = modifierCoffre(coffreChemin, (coffre) => pose(a.source, { coffre, supplementaires: a.supplementaires, jamais }));
       process.stdout.write(resultat.texte);
       process.stderr.write(`${resultat.entites.length} renseignement(s) voilé(s). Coffre : ${coffreChemin}\n`);
       return 0;
@@ -203,15 +204,13 @@ async function main(argv: string[]): Promise<number> {
       const source = resoudreChemin(fichier);
       if (!existsSync(source)) throw new ErreurUtilisateur(`Introuvable : ${fichier}`);
       const vers = values.vers ?? `${source.replace(/[\\/]+$/, '')}-voile`;
-      const coffreCopie = lireCoffre(coffreChemin) ?? new Coffre();
       const { copier } = await import('./copie.ts');
       const rapports = await copier(source, {
         vers,
-        coffre: coffreCopie,
+        avecCoffre: (travail) => modifierCoffre(coffreChemin, travail),
         substituts: values.substituts ?? false,
         modele: modeleActif(values['sans-modele']),
         jamais: lireJamais(),
-        apresFichier: () => ecrireCoffre(coffreChemin, coffreCopie),
       });
       for (const r of rapports) {
         const types = Object.entries(r.parType).map(([t, n]) => `${n} ${t}`).join(', ');
@@ -228,7 +227,7 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case 'oublie':
-      rmSync(coffreChemin, { force: true });
+      oublierCoffre(coffreChemin);
       process.stderr.write(`Coffre supprimé : ${coffreChemin}\n`);
       return 0;
 
