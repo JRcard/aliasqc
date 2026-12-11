@@ -24,6 +24,15 @@
 
 - **Propagation en une seule lecture du texte**, quel que soit le nombre de noms connus. 8 000 lignes de noms : 9,1 s → 0,8 s ; coffre de 5 000 entrées : 9,8 s → 0,6 s ; suite de tests : 18 s → 4 s.
 
+### Serveur MCP
+
+- **Les deux époques du protocole** : la version 2026-07-28, sans état (`server/discover`, version et capacités du client dans chaque requête, `resultType`, erreur -32022 qui liste les versions prises en charge), et les versions 2024-11-05 à 2025-11-25 par `initialize`. Avant, `initialize` renvoyait telle quelle n'importe quelle version demandée.
+- **Titres et annotations des outils** : `lire` et `tableau` en lecture seule ; `copier` et `ecrire` écrivent et peuvent remplacer un fichier.
+- **Progression et annulation** : avancement des longs travaux (OCR page par page, modèle, copie fichier par fichier) ; `notifications/cancelled` arrête le travail à l'étape suivante, sans réponse ensuite. Vérifié par stdio : une copie de 300 fichiers annulée s'arrête après le premier.
+- **Validation des paramètres** contre le schéma de chaque outil : un paramètre inconnu, d'un mauvais type ou hors limites est refusé avec un message que Claude peut corriger ; outil inconnu ou requête mal formée : erreur de protocole -32602.
+- **Cache borné** : au plus 32 documents et 40 millions de caractères en mémoire ; le moins récent sort en premier.
+- **Fermeture de l'entrée** : les demandes en cours ont 5 s pour finir, puis elles sont annulées.
+
 ### Outils
 
 - **`npm run eval`** : corpus de documents fictifs annotés, rappel et précision par type. Niveau 1 (dictionnaire et règles) : rappel 96,6 %, précision 98,8 %. Un test empêche de descendre sous 95 %.

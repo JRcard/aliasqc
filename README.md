@@ -115,6 +115,8 @@ Votre code et les fichiers propres se lisent normalement. Le hook peut se trompe
 
 Vos propres messages ne sont pas touchés. Dans le chat, Claude parle avec des jetons (`[COURRIEL_1]`) ; les fichiers qu'il produit avec `ecrire` contiennent les vraies valeurs.
 
+Le serveur MCP comprend les deux époques du protocole : la version 2026-07-28, sans état (version et capacités du client dans chaque requête, `server/discover`), et les versions 2024-11-05 à 2025-11-25, qui commencent par `initialize`. Quand le client le demande, il envoie l'avancement des longs travaux (OCR page par page, copie fichier par fichier), et il s'arrête à l'étape suivante si la demande est annulée. Un paramètre mal nommé ou d'un mauvais type est refusé avec un message qui permet à Claude de corriger son appel (« vouliez-vous dire « ligne_debut » ? »). Les documents lus restent en mémoire pour être relus par morceaux, au plus 32 à la fois.
+
 Le serveur MCP est enregistré avec `claude mcp add --scope user`. La permission, les règles de refus (et le hook, s'il est demandé) vont dans `~/.claude/settings.json`, à côté de vos réglages existants (une copie est gardée dans `settings.json.voile.bak`).
 
 Pour tout retirer :
