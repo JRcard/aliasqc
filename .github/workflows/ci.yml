@@ -1,0 +1,26 @@
+# Vérification à chaque push : types, tests et évaluation de la détection, sous Linux, Windows et macOS.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verifier:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      VOILE_MODELE: '0' # pas de téléchargement du modèle des noms dans la CI
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run eval

@@ -91,11 +91,13 @@ voile installer
 
 Redémarrez ensuite Claude Code. L'installation ajoute :
 
-- **Un outil MCP `voile`** avec trois actions :
+- **Un outil MCP `voile`** avec quatre actions :
   - `lire` : ouvre un fichier (PDF, y compris scanné, Word `.docx` `.docm`, Excel `.xlsx` `.xlsm`, CSV, texte) et ne donne à Claude que la version voilée. Les gros fichiers se lisent par morceaux : options `feuille`, `pages` (PDF, « 10-20 »), `ligne_debut`, `ligne_fin`. Une réponse trop longue est coupée avec l'indication de la suite. Les lignes Excel vides ou à zéro sont omises (option `inclure_vides`), et l'option `coordonnees` affiche le numéro de ligne Excel et la lettre des colonnes, pour citer une cellule. La détection se fait toujours sur le document entier : les jetons restent les mêmes d'un morceau à l'autre ;
   - `tableau` : calcule sur un tableau sans le lire en entier (filtres, sommes, comptes, moyennes, min, max, regroupements). Le calcul se fait sur votre poste avec les vraies valeurs ; Claude ne reçoit que le résultat, libellés voilés. Dans une colonne de noms, on ne filtre que par jeton (`= [PERSONNE_12]`) : impossible de deviner un nom en essayant des filtres ;
+  - `copier` : produit des copies voilées d'un fichier ou d'un dossier (voir [Copies voilées](#copies-voilées-pour-un-dépôt-git)) ;
   - `ecrire` : écrit un fichier texte en remettant les vraies valeurs sur votre poste. Claude ne les voit jamais.
 - **La permission** d'utiliser `lire` sans confirmation (la version voilée ne montre rien de sensible). `ecrire` demande toujours votre accord.
+- **Des règles de refus** que Claude Code applique lui-même : `Read(~/.voile/**)`, `Edit(~/.voile/**)` et `Bash(voile leve)`. Claude ne peut ni lire le coffre avec ses outils de fichiers, ni lancer `voile leve`, qui affiche les vraies valeurs. Les outils de voile refusent aussi de lire ou d'écrire le coffre et le dossier `~/.voile`.
 
 Claude passe par `voile` parce que l'outil le lui demande, mais rien ne l'y oblige. Pour l'y obliger, ajoutez `--avec-hook` :
 
@@ -103,11 +105,17 @@ Claude passe par `voile` parce que l'outil le lui demande, mais rien ne l'y obli
 voile installer --avec-hook
 ```
 
-Le hook surveille la lecture de fichiers : quand Claude veut lire un PDF, un Word, un Excel ou un fichier texte qui contient des renseignements personnels, la lecture directe est refusée et Claude est redirigé vers `voile`. Votre code et les fichiers propres se lisent normalement. Le hook peut se tromper : un simple nom ou un code postal dans un script suffit à le bloquer. Relancez `voile installer` sans l'option pour le retirer.
+Le hook surveille les outils Read, Grep et Bash de Claude :
+
+- quand Claude veut lire un PDF, un Word, un Excel ou un fichier texte qui contient des renseignements personnels, la lecture directe est refusée et Claude est redirigé vers `voile`. C'est aussi le cas d'un `cat`, `head`, `grep` ou `Get-Content` sur ce fichier dans le shell ;
+- tout ce qui touche au coffre ou au dossier `~/.voile` est refusé, y compris une copie renommée du coffre, ainsi que `voile leve` ;
+- dans le code source, seuls les identifiants comptent (NAS, courriel…), pas les noms. Les fichiers de données (`.json`, `.yaml`, `.xml`, `.sql`) sont vérifiés en entier, sauf les fichiers de configuration connus (`package.json`, `tsconfig.json`, dossier `.github`…).
+
+Votre code et les fichiers propres se lisent normalement. Le hook peut se tromper : un nom dans un fichier de données ou un code postal dans un script suffit à le bloquer. Relancez `voile installer` sans l'option pour le retirer.
 
 Vos propres messages ne sont pas touchés. Dans le chat, Claude parle avec des jetons (`[COURRIEL_1]`) ; les fichiers qu'il produit avec `ecrire` contiennent les vraies valeurs.
 
-Le serveur MCP est enregistré avec `claude mcp add --scope user`. La permission (et le hook, s'il est demandé) va dans `~/.claude/settings.json`, à côté de vos réglages existants (une copie est gardée dans `settings.json.voile.bak`).
+Le serveur MCP est enregistré avec `claude mcp add --scope user`. La permission, les règles de refus (et le hook, s'il est demandé) vont dans `~/.claude/settings.json`, à côté de vos réglages existants (une copie est gardée dans `settings.json.voile.bak`).
 
 Pour tout retirer :
 
@@ -117,7 +125,7 @@ voile desinstaller
 
 Options : `--reglages chemin` pour un autre `settings.json`, `--commande "…"` si `voile` n'est pas dans le `PATH`, `--sans-mcp` pour ne pas toucher au serveur MCP.
 
-Limites : Claude pourrait encore lire un fichier par une commande shell (`cat`, script Python). Ajoutez des règles `deny` dans les permissions de Claude Code pour les dossiers sensibles.
+Limites : un script (Python, Node…) qui ouvre lui-même un fichier n'est pas surveillé, et une commande peut toujours être tournée de façon à échapper au hook. voile protège contre les fuites accidentelles, pas contre un document piégé qui donnerait des instructions à Claude. Pour les dossiers sensibles, ajoutez des règles `deny` dans les permissions de Claude Code, ou activez son bac à sable (sandbox).
 
 ## Copies voilées (pour un dépôt git)
 
@@ -147,6 +155,8 @@ Emplacement par défaut :
 ```
 
 Changez-le avec `--coffre chemin` ou la variable `VOILE_COFFRE`. Plusieurs `voile pose` de suite complètent le même coffre : une même valeur garde le même jeton d'un message à l'autre.
+
+Le coffre se partage sans risque entre plusieurs processus (deux sessions Claude Code, ou la commande pendant que le serveur MCP tourne) : chaque attribution de jetons relit le coffre sous un verrou (`coffre.json.verrou`), et l'écriture est atomique (fichier temporaire, puis renommage). Un plantage ne laisse donc jamais un coffre à moitié écrit, et un jeton retiré n'est jamais redonné à une autre valeur. Si une commande voile a été tuée et qu'un verrou reste, il est ignoré au bout d'une minute (ou dès que son processus n'existe plus).
 
 Seules les valeurs **fiables** sont reconnues dans les documents suivants : un nom de deux mots ou plus, un nom après une civilité ou dans une colonne Nom ou Employé, une entreprise, un matricule. Un mot isolé (un prénom seul, un mot douteux du modèle) n'est masqué qu'à l'endroit où il a été trouvé : une erreur ne se répète pas dans tous les fichiers.
 
@@ -217,6 +227,18 @@ Le réglage est retenu dans `~/.voile/config.json`. Pour une seule commande : `-
 
 Les montants (heures, taux, salaires) ne sont pas masqués : sans le nom, ils ne désignent personne, et Claude en a besoin pour calculer ou vérifier.
 
+### Une même personne, plusieurs écritures
+
+Dans un même document, un nom ou un prénom seul est relié au nom complet qui le contient :
+
+```
+Julie Tremblay a signé. Mme Tremblay a rappelé. Julie est partie.
+        ↓
+[PERSONNE_1] a signé. Mme [NOM_PERSONNE_1] a rappelé. [PRENOM_PERSONNE_1] est partie.
+```
+
+L'IA voit ainsi qu'il s'agit de la même personne. Le lien ne se fait que s'il n'y a qu'un seul candidat (avec « Julie Tremblay » et « Marc Tremblay », « Tremblay » seul garde un jeton ordinaire), et jamais d'un document à l'autre. Avec `--substituts`, le nom seul devient la même partie du nom fictif.
+
 ## Limites
 
 - **Une adresse sans numéro civique ni type de voie** (« au coin de la Racine et Saint-Hubert ») n'est pas reconnue ; la ville et la région restent visibles, par choix.
@@ -225,6 +247,7 @@ Les montants (heures, taux, salaires) ne sont pas masqués : sans le nom, ils ne
 - La pseudonymisation n'est pas de l'anonymisation. Au sens de la Loi 25, un texte voilé reste un renseignement personnel : `voile` réduit le risque, il ne dispense pas d'une évaluation des facteurs relatifs à la vie privée.
 - Les identifiants indirects (« la directrice d'une PME de 12 employés à Baie-Comeau ») passent.
 - Une même valeur écrite de deux façons (`(418) 555-0142` et `418.555.0142`) reçoit un seul jeton, et `voile leve` remet la première écriture rencontrée.
+- D'un document à l'autre, un nom seul n'est pas relié au nom complet : « Tremblay » arrivé seul dans un nouveau document reçoit son propre jeton.
 - Une suite de 9 chiffres qui respecte la somme de Luhn est considérée comme un NAS, même si c'est un numéro de commande.
 
 ## Utiliser le moteur dans du code
@@ -249,6 +272,14 @@ npm run check
 npm run build
 ```
 
+Mesurer la détection sur le corpus de documents fictifs annotés (`eval/corpus`) :
+
+```
+npm run eval -- --details
+```
+
+Le rappel (renseignements cachés en entier) et la précision (détections justes) s'affichent par type, avec chaque renseignement manqué et chaque faux positif ; `-- --modele` mesure aussi le modèle des noms. Un test fait échouer la suite si l'un ou l'autre passe sous 95 %. Pour un nouveau genre de document, ajoutez-en un exemple fictif au corpus : chaque renseignement à cacher s'y écrit `{{TYPE|valeur}}`, et tout le reste doit rester en clair.
+
 Lancer la commande depuis les sources, sans compiler :
 
 ```
@@ -257,7 +288,7 @@ node src/cli/index.ts scan fixtures/courriel-client.txt
 
 ## English
 
-`voile` pseudonymizes personal data (names, SIN, RAMQ, emails, phones…) locally before text is sent to an AI model, then restores the real values in the answer. It focuses on Québec and Canada (SIN, RAMQ health card, postal codes, French text) and runs on Linux, Windows and macOS with zero runtime dependencies. See the commands above: `scan`, `pose` (mask), `leve` (restore), `oublie` (delete the vault).
+`voile` pseudonymizes personal data (names, SIN, RAMQ, emails, phones…) locally before text is sent to an AI model, then restores the real values in the answer. It focuses on Québec and Canada (SIN, RAMQ health card, postal codes, French text) and runs on Linux, Windows and macOS; the detection engine itself has no dependencies. See the commands above: `scan`, `pose` (mask), `leve` (restore), `oublie` (delete the vault).
 
 ## Licence et sources
 
