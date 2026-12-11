@@ -10,6 +10,7 @@ import { modeleActif } from './config.ts';
 import { DOCUMENTS, extraireDocument } from './extraire.ts';
 import { extraire } from './lecture.ts';
 import { appartientAVoile } from './protection.ts';
+import { valider, type Schema } from './schema.ts';
 import { avecAnnulation, signaler, verifier, type Suivi } from './suivi.ts';
 import { interrogerTableau } from './tableau.ts';
 import { normaliser } from '../core/index.ts';
@@ -34,7 +35,16 @@ const LECTURE = { readOnlyHint: true, idempotentHint: true, openWorldHint: false
 /** Écrit des fichiers, et peut en remplacer un qui existe déjà (même chemin). */
 const ECRITURE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
 
-export const OUTILS = [
+/** Un outil MCP de voile, tel qu'annoncé par tools/list. */
+interface Outil {
+  name: string;
+  title: string;
+  annotations: Record<string, unknown>;
+  description: string;
+  inputSchema: Schema & { properties: Record<string, Schema> };
+}
+
+export const OUTILS: Outil[] = [
   {
     name: 'lire',
     title: 'Lire un document (voilé)',
@@ -46,9 +56,12 @@ export const OUTILS = [
       properties: {
         chemin: { type: 'string', description: 'Chemin du fichier, absolu de préférence.' },
         feuille: { type: 'string', description: "Excel : nom d'une seule feuille à lire (tel qu'affiché)." },
-        ligne_debut: { type: 'number', description: 'Première ligne à lire (1 = début).' },
-        ligne_fin: { type: 'number', description: 'Dernière ligne à lire (incluse).' },
-        pages: { type: 'string', description: 'PDF : pages à lire, par exemple « 5 », « 10-20 » ou « 1,3,7-9 ».' },
+        ligne_debut: { type: 'integer', minimum: 1, description: 'Première ligne à lire (1 = début).' },
+        ligne_fin: { type: 'integer', minimum: 1, description: 'Dernière ligne à lire (incluse).' },
+        pages: {
+          type: ['string', 'integer'],
+          description: 'PDF : pages à lire, par exemple « 5 », « 10-20 » ou « 1,3,7-9 ».',
+        },
         coordonnees: {
           type: 'boolean',
           description:
@@ -60,6 +73,7 @@ export const OUTILS = [
         },
       },
       required: ['chemin'],
+      additionalProperties: false,
     },
   },
   {
@@ -84,6 +98,7 @@ export const OUTILS = [
               valeur: { type: ['string', 'number'], description: 'Valeur, ou un jeton comme [PERSONNE_12].' },
             },
             required: ['colonne', 'op'],
+            additionalProperties: false,
           },
         },
         grouper_par: { type: 'array', items: { type: 'string' }, description: 'Colonnes de regroupement.' },
@@ -96,13 +111,24 @@ export const OUTILS = [
               colonne: { type: 'string', description: 'Sauf pour « nombre » de lignes.' },
             },
             required: ['op'],
+            additionalProperties: false,
           },
         },
         colonnes: { type: 'array', items: { type: 'string' }, description: 'Sans calcul : colonnes à afficher.' },
-        ligne_entete: { type: 'number', description: 'Ligne d’en-tête dans la feuille, si la détection se trompe.' },
-        limite: { type: 'number', description: 'Lignes ou groupes renvoyés (100 par défaut, 500 au plus).' },
+        ligne_entete: {
+          type: 'integer',
+          minimum: 1,
+          description: 'Ligne d’en-tête dans la feuille, si la détection se trompe.',
+        },
+        limite: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 500,
+          description: 'Lignes ou groupes renvoyés (100 par défaut, 500 au plus).',
+        },
       },
       required: ['chemin'],
+      additionalProperties: false,
     },
   },
   {
@@ -125,6 +151,7 @@ export const OUTILS = [
         },
       },
       required: ['chemin'],
+      additionalProperties: false,
     },
   },
   {
@@ -140,6 +167,7 @@ export const OUTILS = [
         contenu: { type: 'string', description: 'Contenu avec les jetons voile.' },
       },
       required: ['chemin', 'contenu'],
+      additionalProperties: false,
     },
   },
 ];
@@ -475,8 +503,25 @@ export async function traiterMessage(
     case 'tools/list':
       return repondre({ tools: OUTILS, ...(moderne ? CACHE_LISTE : {}) });
     case 'tools/call': {
-      const nom = String(msg.params?.['name'] ?? '');
-      const args = (msg.params?.['arguments'] ?? {}) as Record<string, unknown>;
+      const nom = msg.params?.['name'];
+      const args = msg.params?.['arguments'] ?? {};
+      // Erreurs de protocole : requête mal formée, outil inconnu.
+      if (typeof nom !== 'string' || !estObjet(args)) {
+        return echouer(-32602, 'Requête tools/call mal formée : « name » (texte) et « arguments » (objet) attendus.');
+      }
+      const outil = OUTILS.find((o) => o.name === nom);
+      if (!outil) return echouer(-32602, `Outil inconnu : ${nom}`);
+      // Erreur d'outil (que Claude voit et peut corriger) : paramètres qui ne respectent pas le schéma.
+      const erreurs = valider(outil.inputSchema, args);
+      if (erreurs.length > 0) {
+        const acceptes = Object.keys(outil.inputSchema.properties).join(', ');
+        return repondre(
+          texte(
+            `voile : paramètres invalides pour « ${nom} » : ${erreurs.join(' ; ')}. Paramètres acceptés : ${acceptes}.`,
+            true,
+          ),
+        );
+      }
       const controleur = new AbortController();
       const cle = cleRequete(msg.id);
       appelsEnCours.set(cle, controleur);
