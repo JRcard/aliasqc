@@ -5,6 +5,7 @@ import type { Entite } from '../core/index.ts';
 import { resoudreChemin } from './chemins.ts';
 import { cheminCoffre } from './coffre-fichier.ts';
 import { DOCUMENTS, estBinaire } from './extraire.ts';
+import { lireJamais } from './jamais-fichier.ts';
 import { appartientAVoile, ressembleAUnCoffre } from './protection.ts';
 
 /** Nom complet de l'outil MCP vu par Claude Code. */
@@ -39,6 +40,14 @@ const estCode = (chemin: string) =>
   CODE.has(extname(chemin).toLowerCase()) ||
   CONFIGURATION.test(basename(chemin)) ||
   DOSSIER_DE_CONFIGURATION.test(chemin);
+
+/** Fichiers de Claude Code, écrits pour Claude et non par des clients : comme le code, on n'y cherche pas les noms. */
+const estFichierClaude = (chemin: string): boolean => ['CLAUDE.md', 'CLAUDE.local.md'].includes(basename(chemin));
+
+/** « Claude » dans un nom propre à Claude Code (CLAUDE.md, CLAUDE.local.md, Claude Code) n'est pas une personne. */
+const SUITE_CLAUDE = /^(?:\.local)?\.md\b|^ Code\b/;
+const estClaudeOutil = (e: Entite, texte: string): boolean =>
+  e.type === 'PERSONNE' && /^claude(?: code)?$/i.test(e.valeur) && SUITE_CLAUDE.test(texte.slice(e.fin));
 
 /** Au-delà, on ne lit pas le fichier : le hook doit rester rapide. */
 const TAILLE_MAX = 5 * 1024 * 1024;
@@ -102,9 +111,12 @@ function verifierFichier(demande: string): ReponseHook | undefined {
   const texte = lireFichierTexte(chemin);
   if (texte === undefined) return undefined;
   if (ressembleAUnCoffre(texte)) return refuser(INTERNE);
-  const code = estCode(chemin);
-  const entites = detecter(normaliser(texte), code ? { detecteurs: detecteurs.IDENTIFIANTS } : {}).filter(
-    (e) => !code || e.type !== 'PERSONNE', // dans le code, un nom tiré d'un courriel de test ne compte pas
+  const code = estCode(chemin) || estFichierClaude(chemin);
+  const source = normaliser(texte);
+  const jamais = lireJamais(); // même liste que le CLI et l'outil voile
+  const entites = detecter(source, code ? { detecteurs: detecteurs.IDENTIFIANTS, jamais } : { jamais }).filter(
+    // dans le code, un nom tiré d'un courriel de test ne compte pas
+    (e) => !(code && e.type === 'PERSONNE') && !estClaudeOutil(e, source),
   );
   if (entites.length === 0) return undefined;
   return rediriger(`« ${basename(chemin)} » contient des renseignements personnels (${resumeParType(entites)}).`);

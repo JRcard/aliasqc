@@ -10,6 +10,7 @@ import { desinstaller, installer, REGLES_REFUS } from '../src/cli/installation.t
 const racine = join(import.meta.dirname, '..');
 const temp = mkdtempSync(join(tmpdir(), 'voile-hook-'));
 after(() => rmSync(temp, { recursive: true, force: true }));
+process.env['VOILE_JAMAIS'] = join(temp, 'jamais-absent.txt'); // pas la liste personnelle de la machine
 
 const evenement = (e: object) => traiterEvenement(JSON.stringify(e));
 const lecture = (file_path: string) =>
@@ -42,6 +43,41 @@ describe('hook PreToolUse (Read)', () => {
     assert.deepEqual(lecture(propre), { code: 0 });
     assert.deepEqual(lecture(join(temp, 'absent.pdf')), { code: 0 });
     assert.deepEqual(lecture(binaire), { code: 0 });
+  });
+
+  it('« Claude » dans CLAUDE.md, CLAUDE.local.md ou Claude Code n’est pas une personne', () => {
+    const notes = join(temp, 'AVANCEMENT.md');
+    writeFileSync(notes, 'Voir CLAUDE.md et CLAUDE.local.md.\nAvec Claude Code, on installe le hook.\n');
+    assert.deepEqual(lecture(notes), { code: 0 });
+    writeFileSync(notes, 'Claude a fait 40 h cette semaine.\n'); // un prénom seul reste détecté
+    assert.equal(decision(lecture(notes))?.['permissionDecision'], 'deny');
+  });
+
+  it('dans les fichiers de Claude Code, cherche les identifiants mais pas les noms', () => {
+    mkdirSync(join(temp, 'projet', '.claude'), { recursive: true });
+    const regles = join(temp, 'projet', '.claude', 'regles.md');
+    writeFileSync(regles, 'Appelle l’utilisateur Ismaël Tremblay.\n');
+    assert.deepEqual(lecture(regles), { code: 0 });
+    const claudeMd = join(temp, 'projet', 'CLAUDE.md');
+    writeFileSync(claudeMd, 'Ismaël Tremblay\n');
+    assert.deepEqual(lecture(claudeMd), { code: 0 });
+    writeFileSync(regles, 'NAS 046 454 286\n');
+    assert.equal(decision(lecture(regles))?.['permissionDecision'], 'deny');
+  });
+
+  it('respecte la liste personnelle jamais.txt', () => {
+    const notes = join(temp, 'PLAN.md');
+    writeFileSync(notes, 'Ismaël préfère les réponses courtes.\n');
+    assert.equal(decision(lecture(notes))?.['permissionDecision'], 'deny');
+    const jamais = join(temp, 'jamais.txt');
+    writeFileSync(jamais, 'Ismaël\n');
+    const avant = process.env['VOILE_JAMAIS'];
+    process.env['VOILE_JAMAIS'] = jamais;
+    try {
+      assert.deepEqual(lecture(notes), { code: 0 });
+    } finally {
+      process.env['VOILE_JAMAIS'] = avant;
+    }
   });
 
   it('ignore les autres outils et événements, dont les messages de l’utilisateur', () => {

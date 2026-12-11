@@ -109,7 +109,8 @@ Le hook surveille les outils Read, Grep et Bash de Claude :
 
 - quand Claude veut lire un PDF, un Word, un Excel ou un fichier texte qui contient des renseignements personnels, la lecture directe est refusée et Claude est redirigé vers `voile`. C'est aussi le cas d'un `cat`, `head`, `grep` ou `Get-Content` sur ce fichier dans le shell ;
 - tout ce qui touche au coffre ou au dossier `~/.voile` est refusé, y compris une copie renommée du coffre, ainsi que `voile leve` ;
-- dans le code source, seuls les identifiants comptent (NAS, courriel…), pas les noms. Les fichiers de données (`.json`, `.yaml`, `.xml`, `.sql`) sont vérifiés en entier, sauf les fichiers de configuration connus (`package.json`, `tsconfig.json`, dossier `.github`…).
+- dans le code source, seuls les identifiants comptent (NAS, courriel…), pas les noms. Les fichiers de données (`.json`, `.yaml`, `.xml`, `.sql`) sont vérifiés en entier, sauf les fichiers de configuration connus (`package.json`, `tsconfig.json`, dossier `.github`…) ;
+- dans les fichiers de Claude Code (`CLAUDE.md`, `CLAUDE.local.md`, le dossier `.claude/`), le hook cherche les identifiants mais pas les noms ; « Claude » dans `CLAUDE.md` ou « Claude Code » n'est jamais un nom. Il respecte aussi `~/.voile/jamais.txt` : ajoutez-y votre prénom pour lire vos propres notes de travail.
 
 Votre code et les fichiers propres se lisent normalement. Le hook peut se tromper : un nom dans un fichier de données ou un code postal dans un script suffit à le bloquer. Relancez `voile installer` sans l'option pour le retirer.
 
