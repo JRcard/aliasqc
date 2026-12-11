@@ -9,7 +9,7 @@ import { analyser } from './analyse.ts';
 import { DOCUMENTS, estBinaire, extraireDocument } from './extraire.ts';
 import { lettreColonne } from './lecture.ts';
 import { appliquerSubstituts, substitut } from './substituts.ts';
-import { Annulation, signaler, verifier, type Suivi } from './suivi.ts';
+import { Annulation, etape, type Suivi } from './suivi.ts';
 
 const EXCEL = new Set(['.xlsx', '.xlsm', '.xltx', '.xltm']);
 
@@ -288,7 +288,6 @@ export async function copier(source: string, o: OptionsCopie): Promise<RapportFi
 
   const rapports: RapportFichier[] = [];
   for (const [k, chemin] of fichiers.entries()) {
-    verifier(o.suivi);
     const ext = extname(chemin).toLowerCase();
     const rapport: RapportFichier = {
       source: relative(base, chemin) || basename(chemin),
@@ -297,7 +296,7 @@ export async function copier(source: string, o: OptionsCopie): Promise<RapportFi
       parType: {},
       notes: [],
     };
-    signaler(o.suivi, `Copie de « ${rapport.nom} »`, k + 1, fichiers.length); // nom voilé seulement
+    await etape(o.suivi, `Copie de « ${rapport.nom} »`, k + 1, fichiers.length); // nom voilé seulement
     rapports.push(rapport);
     try {
       let sortie: Uint8Array | string;

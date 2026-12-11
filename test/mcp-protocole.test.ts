@@ -278,3 +278,51 @@ describe('MCP : cache des lectures borné', () => {
     assert.deepEqual(etatCache().documents, [fichiers[1]]);
   });
 });
+
+describe('MCP par stdio : annulation réelle', () => {
+  it('une copie de 200 fichiers annulée par notifications/cancelled s’arrête, sans réponse ; le serveur reste disponible', async () => {
+    const { spawn } = await import('node:child_process');
+    const { createInterface } = await import('node:readline');
+    const { mkdirSync, readdirSync, existsSync } = await import('node:fs');
+    const source = join(temp, 'stdio-docs');
+    const vers = join(temp, 'stdio-docs-voile');
+    mkdirSync(source);
+    for (let k = 0; k < 200; k++) writeFileSync(join(source, `note${k}.txt`), `Dossier de Julie Tremblay no ${k}`);
+
+    const serveur = spawn(process.execPath, [
+      join(racine, 'src', 'cli', 'index.ts'),
+      'mcp',
+      '--sans-modele',
+      '--coffre',
+      options.coffre,
+    ]);
+    const recus: { id?: unknown; params?: { progressToken?: unknown } }[] = [];
+    createInterface({ input: serveur.stdout }).on('line', (l) => recus.push(JSON.parse(l)));
+    const envoyerLigne = (m: object) => serveur.stdin.write(JSON.stringify(m) + '\n');
+    const attendre = async (condition: () => boolean, ms: number) => {
+      for (const debut = Date.now(); Date.now() - debut < ms; await new Promise((ok) => setTimeout(ok, 10)))
+        if (condition()) return true;
+      return false;
+    };
+
+    envoyerLigne({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'copier', arguments: { chemin: source, vers }, ...moderne('2026-07-28', { progressToken: 'c' }) },
+    });
+    assert.ok(await attendre(() => recus.some((m) => m.params?.progressToken === 'c'), 10_000), 'aucune progression');
+    envoyerLigne({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 1 } });
+    assert.equal(
+      await attendre(() => recus.some((m) => m.id === 1), 1500),
+      false,
+      'réponse envoyée malgré l’annulation',
+    );
+    assert.ok((existsSync(vers) ? readdirSync(vers).length : 0) < 200);
+
+    envoyerLigne({ jsonrpc: '2.0', id: 2, method: 'ping' });
+    assert.ok(await attendre(() => recus.some((m) => m.id === 2), 5000), 'serveur muet après l’annulation');
+    serveur.stdin.end();
+    await new Promise((ok) => serveur.on('exit', ok));
+  });
+});

@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
 import { extname } from 'node:path';
-import { signaler, type Suivi } from './suivi.ts';
+import { etape, type Suivi } from './suivi.ts';
 
 // Variantes Office de même format : modèles (.dotx, .xltx) et fichiers avec macros (.docm, .xlsm).
 const WORD = new Set(['.docx', '.docm', '.dotx', '.dotm']);
@@ -100,7 +100,7 @@ async function lirePdf(chemin: string, suivi?: Suivi): Promise<Document> {
   for (let i = 0; i < pages.length; i++) {
     if (pages[i]!.replace(/\s/g, '').length >= TEXTE_MINIMUM) continue;
     // Hors du try : une annulation arrête la lecture, elle n'est pas une erreur d'OCR.
-    signaler(suivi, `OCR de la page ${i + 1}`, ++lues, scannees);
+    await etape(suivi, `OCR de la page ${i + 1}`, ++lues, scannees);
     try {
       const { chargerOcr } = await import('./ocr.ts');
       const ocr = await chargerOcr();

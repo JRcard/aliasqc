@@ -11,7 +11,7 @@ import { DOCUMENTS, extraireDocument } from './extraire.ts';
 import { extraire } from './lecture.ts';
 import { appartientAVoile } from './protection.ts';
 import { valider, type Schema } from './schema.ts';
-import { avecAnnulation, signaler, verifier, type Suivi } from './suivi.ts';
+import { avecAnnulation, etape, verifier, type Suivi } from './suivi.ts';
 import { interrogerTableau } from './tableau.ts';
 import { normaliser } from '../core/index.ts';
 
@@ -270,12 +270,11 @@ async function lireVoile(
       progres: (message, fait, total) => abonnes.forEach((p) => p(message, fait, total)),
     };
     const promesse = (async () => {
-      await null; // laisse le premier demandeur s'abonner avant la première étape
-      signaler(interne, 'Lecture du document');
+      await etape(interne, 'Lecture du document'); // rend la main : le premier demandeur s'abonne d'abord
       const doc = await extraireDocument(chemin, interne);
-      signaler(interne, 'Détection des renseignements personnels');
+      await etape(interne, 'Détection des renseignements personnels');
       const a = await analyser(doc.texte, options.modele ?? modeleActif(), interne);
-      signaler(interne, 'Attribution des jetons');
+      await etape(interne, 'Attribution des jetons');
       // L'extraction, l'OCR et le modèle tournent en parallèle ; seule l'attribution des jetons se fait sous le
       // verrou du coffre (partagé avec les autres processus voile), sur le coffre relu du disque.
       const jamais = lireJamais();
@@ -590,6 +589,9 @@ export async function traiterMessage(
   }
 }
 
+/** Après la fermeture de l'entrée, délai laissé aux demandes en cours avant de les annuler. */
+const DELAI_FERMETURE = 5000;
+
 /** Serveur MCP sur l'entrée et la sortie standard (un message JSON par ligne). */
 export function lancerServeurMcp(options: OptionsServeur): Promise<void> {
   // La sortie standard appartient au protocole : tout message de bibliothèque va sur la sortie d'erreur.
@@ -607,9 +609,7 @@ export function lancerServeurMcp(options: OptionsServeur): Promise<void> {
       try {
         msg = JSON.parse(ligne) as Message;
       } catch {
-        process.stdout.write(
-          JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'JSON illisible' } }) + '\n',
-        );
+        ecrire({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'JSON illisible' } });
         return;
       }
       const reponse = await traiterMessage(msg, options, ecrire);
@@ -618,5 +618,12 @@ export function lancerServeurMcp(options: OptionsServeur): Promise<void> {
     enVol.add(tache);
     void tache.finally(() => enVol.delete(tache));
   });
-  return new Promise((fin) => lignes.on('close', () => void Promise.allSettled([...enVol]).then(() => fin())));
+  // Entrée fermée : le client s'en va. Les demandes en cours ont quelques secondes pour finir (un script qui envoie
+  // ses requêtes puis ferme l'entrée attend ses réponses) ; ensuite on annule le reste (OCR, modèle, copie).
+  return new Promise((fin) =>
+    lignes.on('close', () => {
+      setTimeout(() => appelsEnCours.forEach((controleur) => controleur.abort()), DELAI_FERMETURE).unref();
+      void Promise.allSettled([...enVol]).then(() => fin());
+    }),
+  );
 }

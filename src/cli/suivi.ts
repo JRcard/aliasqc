@@ -25,6 +25,16 @@ export function signaler(suivi: Suivi | undefined, message: string, fait?: numbe
   suivi?.progres?.(message, fait, total);
 }
 
+/**
+ * Étape d'un travail long : rend d'abord la main au processus, pour qu'une annulation arrivée entre-temps (un
+ * message sur l'entrée standard) soit lue ; puis vérifie l'annulation et signale l'étape. Sans cette pause, une
+ * boucle de fichiers lus et écrits de façon synchrone irait jusqu'au bout sans jamais voir l'annulation.
+ */
+export async function etape(suivi: Suivi | undefined, message: string, fait?: number, total?: number): Promise<void> {
+  if (suivi?.signal) await new Promise<void>((ok) => setImmediate(ok));
+  signaler(suivi, message, fait, total);
+}
+
 /** Attend la promesse, ou rejette avec Annulation dès que le signal est levé (le travail, lui, peut continuer). */
 export function avecAnnulation<T>(promesse: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
   if (!signal) return promesse;
