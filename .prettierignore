@@ -1,0 +1,10 @@
+node_modules/
+dist/
+package-lock.json
+# Fichiers générés par scripts/ : une seule longue chaîne, à ne pas toucher à la main.
+src/core/noms/prenoms.ts
+src/core/noms/municipalites.ts
+# Prose : la mise en forme des tableaux Markdown ne gagne rien à être alignée.
+*.md
+fixtures/
+eval/corpus/
