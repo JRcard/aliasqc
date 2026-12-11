@@ -53,6 +53,9 @@ export const entiteAdresse = (texte: string, debut: number, fin: number, source 
   return { type: 'ADRESSE', debut, fin, valeur, canonique: canoniqueAdresse(valeur), fiable: true, source };
 };
 
+/** Abréviations qui gardent leur point en fin d'adresse. */
+const ABREVIATION_FINALE = /(?:^|[\s,])(?:blvd|boul|bd|av|ave|st|rd|dr|ln|ct|cres|ch|rte|pl|app|apt)\.$/iu;
+
 const FIN_PAR_VOIE = new RegExp(`(?:^|[ \\u00A0,])(?:${VOIES}|${VOIES_ANGLAISES}|${ORDINAL})$`, 'u');
 
 /**
@@ -126,7 +129,9 @@ export const adresses: Detecteur = {
     const trouvees: Entite[] = [];
     for (const m of texte.matchAll(ADRESSE_RE)) {
       let fin = sansVille(texte, m.index, m.index + m[0].length);
-      if (/\p{L}{2}\.$/u.test(texte.slice(m.index, fin))) fin--; // point final de phrase, pas une abréviation (« E. »)
+      // Point final de phrase, sauf après une abréviation de voie ou d'unité (« Blvd. », « app. ») ou une initiale (« E. »).
+      const valeur = texte.slice(m.index, fin);
+      if (/\p{L}{2}\.$/u.test(valeur) && !ABREVIATION_FINALE.test(valeur)) fin--;
       if (fin > m.index) trouvees.push(entiteAdresse(texte, m.index, fin));
     }
     trouvees.push(...sansVoie(texte));

@@ -40,6 +40,7 @@
     "build": "tsc -p tsconfig.build.json",
     "check": "tsc -p tsconfig.json && tsc -p src/core/tsconfig.json",
     "test": "node --test \"test/**/*.test.ts\"",
+    "eval": "node eval/evaluer.ts",
     "voile": "node src/cli/index.ts",
     "prepublishOnly": "npm run check && npm test && npm run build"
   },

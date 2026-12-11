@@ -1,0 +1,18 @@
+Saguenay, le 3 novembre 2026
+
+Madame {{PERSONNE|Isabelle Fortin}}
+{{ADRESSE|185, rue des Érables, app. 4}}
+Alma (Québec) {{CODE_POSTAL|G8B 2K7}}
+
+Objet : Retour progressif au travail
+
+Madame {{PERSONNE|Fortin}},
+
+À la suite de l'avis de votre médecin, la Dre {{PERSONNE|Nadia Pelletier}}, nous confirmons votre retour progressif à compter du 17 novembre. Votre numéro d'assurance maladie ({{RAMQ|FORI 8562 1512}}) figure au formulaire, que nous transmettrons à notre assureur.
+
+Pour toute question, communiquez avec Mme {{PERSONNE|Lucie Gauthier}}, conseillère en ressources humaines, au {{TELEPHONE|418-555-0163}}, ou écrivez à {{COURRIEL|rh@exemple-usine.ca}}.
+
+Veuillez agréer, Madame, nos salutations distinguées.
+
+{{PERSONNE|Paul-Émile Gauthier}}
+Directeur, usine de Jonquière

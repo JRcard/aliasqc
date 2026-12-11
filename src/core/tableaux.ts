@@ -39,8 +39,17 @@ function rogner(texte: string, p: Plage): Plage {
 const cleEntete = (t: string) => plier(t).toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').trim();
 
 /** Une ligne d'en-tête : au moins deux cellules, surtout du texte, peu de chiffres. */
-/** « Merci, Gaétan. » finit une phrase ; « # Trans. » ou « Qté. » est une abréviation. */
-const finDePhrase = (c: string) => /[?!]\s*$/.test(c) || (/\.\s*$/.test(c) && c.trim().split(/\s+/).length >= 2 && !/^#/.test(c.trim()));
+/**
+ * « Merci, Gaétan. » finit une phrase ; « # Trans. », « Qté. » ou « Heures rég. » se terminent par une abréviation
+ * (dernier mot de quatre lettres au plus, sans virgule dans la cellule) : ce sont des en-têtes.
+ */
+const finDePhrase = (c: string) => {
+  const t = c.trim();
+  if (/[?!]$/.test(t)) return true;
+  if (!/\.$/.test(t) || t.startsWith('#')) return false;
+  const mots = t.slice(0, -1).split(/\s+/);
+  return mots.length >= 2 && (t.includes(',') || (mots.at(-1) ?? '').length > 4);
+};
 
 function estLigneEntete(cellules: string[]): boolean {
   const pleines = cellules.filter((c) => c.trim() !== '');

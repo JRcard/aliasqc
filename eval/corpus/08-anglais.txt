@@ -1,0 +1,8 @@
+Hi {{PERSONNE|John Smith}},
+
+Please send the signed form to {{PERSONNE|Mary O'Brien}} at {{COURRIEL|mobrien@example.org}} or call {{TELEPHONE|+1 514 555 0110}}. Our office is at {{ADRESSE|1100 Rene-Levesque Blvd.}}, Montreal {{CODE_POSTAL|H3B 4N4}}.
+
+For the reimbursement, the card on file is {{CARTE_CREDIT|4111 1111 1111 1111}} and the employee SIN is {{NAS|271 839 185}}.
+
+Thanks,
+{{PERSONNE|Priya Raman}}

@@ -1,0 +1,8 @@
+Réunion de coordination — 8 décembre
+Présents : {{PERSONNE|Julie Tremblay}}, {{PERSONNE|Kateri Tekakwitha}}, {{PERSONNE|Wojciech Kowalski}}, {{PERSONNE|Amira Benali}}.
+
+1. Budget : {{PERSONNE|Kateri}} présente l'écart de 12 % sur les heures supplémentaires.
+2. Sécurité : {{PERSONNE|Amira}} rappelle le port des lunettes.
+3. Divers : {{PERSONNE|Kowalski}} part en vacances le 20. Son remplaçant sera {{PERSONNE|Olivier Dufour}}, joignable à {{COURRIEL|o.dufour@exemple.ca}}.
+
+Prochaine réunion au bureau de {{ORGANISATION|Constructions Larouche ltée}}, {{ADRESSE|880, avenue du Port}}, La Baie.

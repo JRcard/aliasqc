@@ -1,0 +1,16 @@
+Objet : Renouvellement du contrat d'entretien
+
+Bonjour {{PERSONNE|Mélanie Côté-Gagnon}},
+
+Suite à notre appel de mardi, je vous confirme les informations au dossier. Le compte est au nom de {{ORGANISATION|Les Entreprises Bérubé inc.}} et la personne-ressource demeure M. {{PERSONNE|Gilles Bérubé}}. Vous pouvez le joindre au {{TELEPHONE|418 555-0187 poste 214}} ou par courriel à {{COURRIEL|gilles.berube@exemple-bureau.ca}}.
+
+L'adresse de facturation est le {{ADRESSE|2450, boulevard Talbot, bureau 300}}, Chicoutimi (Québec) {{CODE_POSTAL|G7H 5B1}}.
+
+Pour le crédit d'impôt, {{PERSONNE|Mélanie}} nous a transmis son numéro d'assurance sociale ({{NAS|130 692 544}}). Merci de ne plus l'envoyer par courriel.
+
+Cordialement,
+
+{{PERSONNE|Stéphane Lavoie}}
+Directeur des comptes
+{{ORGANISATION|Groupe Nordik Services}}
+Tél. : {{TELEPHONE|(418) 555-0142}}

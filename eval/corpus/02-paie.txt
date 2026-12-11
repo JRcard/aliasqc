@@ -1,0 +1,10 @@
+## Feuille : Paie semaine 45
+Matricule	Employé	Métier	Heures rég.	Heures sup.	Taux	Montant
+{{MATRICULE|BAR017}}	{{PERSONNE|Julie Tremblay}}	Soudeur	40	4	42,15	1 939,90
+{{MATRICULE|GAG002}}	{{PERSONNE|Marc-André Gagnon}}	Foreman	40	0	48,50	1 940,00
+{{MATRICULE|ROY114}}	{{PERSONNE|ROY, Nathalie}}	Opératrice	38	0	39,80	1 512,40
+{{MATRICULE|KOW031}}	{{PERSONNE|Wojciech Kowalski}}	Tuyauteur	40	6	44,00	2 156,00
+{{MATRICULE|OKO008}}	{{PERSONNE|Nkechi Okonkwo}}	Électricienne	32	0	45,25	1 448,00
+	Total		190	10		8 996,30
+
+Notes : {{PERSONNE|Marc-André}} remplace {{PERSONNE|Tremblay}} jeudi. Approuvé par {{PERSONNE|Chantal Bouchard}}, surintendante. Le matricule {{MATRICULE|KOW031}} part en vacances le 20.

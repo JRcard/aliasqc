@@ -1,0 +1,5 @@
+Fournisseur;Contact;Téléphone;Courriel;Adresse;Ville
+{{ORGANISATION|Acier Lavallée inc.}};{{PERSONNE|Denis Lavallée}};{{TELEPHONE|418 555-0199}};{{COURRIEL|denis@acier-lavallee.exemple}};{{ADRESSE|1200, rue Bersimis}};Chicoutimi
+{{ORGANISATION|Transport Gaudreault et Fils}};{{PERSONNE|Annie Gaudreault}};{{TELEPHONE|(581) 555-0123}};{{COURRIEL|annie.g@exemple.com}};{{ADRESSE|45, 3e Rang}};Saint-Ambroise
+{{ORGANISATION|9123-4567 Québec inc.}};{{PERSONNE|Rémi Thériault}};{{TELEPHONE|418.555.0176}};{{COURRIEL|remi@exemple.net}};{{ADRESSE|C.P. 1234}};Larouche
+{{ORGANISATION|Pavage Dallaire}};{{PERSONNE|Sylvie Dallaire}};{{TELEPHONE|418 555-0110}};{{COURRIEL|sylvie@pavage.exemple}};{{ADRESSE|3300, chemin de la Réserve}};Chicoutimi
