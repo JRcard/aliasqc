@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { traiterMessage } from '../src/cli/mcp.ts';
@@ -131,5 +131,21 @@ describe('MCP : bout en bout sur l’entrée standard', () => {
     assert.deepEqual(reponses.map((x) => x.id), [1, 2]);
     assert.equal(reponses[0].result.serverInfo.name, 'voile');
     assert.match(reponses[1].result.content[0].text, /\[NAS_1\]/);
+  });
+});
+
+describe('MCP : fichiers internes de voile', () => {
+  it('ni lire, ni écrire, ni copier dans le coffre ou ~/.voile', async () => {
+    writeFileSync(join(temp, 'source.txt'), 'NAS 046 454 286');
+    await outil('lire', { chemin: join(temp, 'source.txt') }); // le coffre existe maintenant
+    const lecture = await outil('lire', { chemin: options.coffre });
+    assert.equal(lecture.erreur, true);
+    assert.doesNotMatch(lecture.texte, /046/);
+    const dansVoile = join(homedir(), '.voile', 'essai-voile-test.txt');
+    const ecriture = await outil('ecrire', { chemin: dansVoile, contenu: '[NAS_1]' });
+    assert.equal(ecriture.erreur, true);
+    assert.equal(existsSync(dansVoile), false);
+    assert.equal((await outil('ecrire', { chemin: `${options.coffre}.tmp`, contenu: 'x' })).erreur, true);
+    assert.equal((await outil('copier', { chemin: join(temp, 'source.txt'), vers: join(homedir(), '.voile', 'copies') })).erreur, true);
   });
 });

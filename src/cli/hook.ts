@@ -1,20 +1,31 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { basename, extname } from 'node:path';
+import { basename, extname, isAbsolute, resolve } from 'node:path';
 import { detecter, detecteurs, normaliser } from '../core/index.ts';
 import type { Entite } from '../core/index.ts';
 import { resoudreChemin } from './chemins.ts';
+import { cheminCoffre } from './coffre-fichier.ts';
 import { DOCUMENTS, estBinaire } from './extraire.ts';
+import { appartientAVoile, ressembleAUnCoffre } from './protection.ts';
 
 /** Nom complet de l'outil MCP vu par Claude Code. */
 export const OUTIL_LIRE = 'mcp__voile__lire';
+/** Outils surveillés par le hook (matcher de Claude Code). */
+export const OUTILS_SURVEILLES = 'Read|Grep|Bash';
 
 /**
- * Code source et configuration : on n'y cherche que les identifiants (NAS, courriel…), pas les noms.
- * Sinon chaque prénom dans un test ou un commentaire enverrait le fichier vers voile.
+ * Code source : on n'y cherche que les identifiants (NAS, courriel…), pas les noms. Sinon chaque prénom
+ * dans un test ou un commentaire enverrait le fichier vers voile. Les fichiers de données (.json, .yaml,
+ * .xml, .sql…) ne sont pas du code : un export de clients y met des noms.
  */
 const CODE = new Set(
-  '.ts .tsx .js .jsx .mjs .cjs .py .rb .php .java .kt .go .rs .c .h .cpp .hpp .cs .swift .sh .bash .zsh .fish .ps1 .lua .vue .svelte .astro .css .scss .html .htm .xml .yaml .yml .toml .ini .conf .json .lock .sql .graphql .gradle'.split(' '),
+  '.ts .tsx .js .jsx .mjs .cjs .py .rb .php .java .kt .go .rs .c .h .cpp .hpp .cs .swift .sh .bash .zsh .fish .ps1 .lua .vue .svelte .astro .css .scss .html .htm .lock .graphql .gradle'.split(' '),
 );
+/** Fichiers de configuration connus : traités comme du code, même en .json ou .yaml. */
+const CONFIGURATION =
+  /^(?:package(?:-lock)?|tsconfig(?:\..+)?|jsconfig|composer|deno|biome|angular|vercel|turbo|nx|lerna|renovate|netlify|firebase|wrangler|pnpm-(?:lock|workspace)|docker-compose(?:\..+)?|compose|mkdocs|\.?eslintrc(?:\..+)?|\.?prettierrc(?:\..+)?|\.?babelrc|\.?gitlab-ci)\.(?:jsonc?|ya?ml|toml)$|^\.(?:eslintrc|prettierrc|babelrc)$/i;
+const DOSSIER_DE_CONFIGURATION = /[\\/](?:\.github|\.vscode|\.claude|\.idea)[\\/]/;
+
+const estCode = (chemin: string) => CODE.has(extname(chemin).toLowerCase()) || CONFIGURATION.test(basename(chemin)) || DOSSIER_DE_CONFIGURATION.test(chemin);
 
 /** Au-delà, on ne lit pas le fichier : le hook doit rester rapide. */
 const TAILLE_MAX = 5 * 1024 * 1024;
@@ -30,7 +41,8 @@ export interface ReponseHook {
 interface EvenementHook {
   hook_event_name?: string;
   tool_name?: string;
-  tool_input?: { file_path?: string };
+  tool_input?: { file_path?: string; path?: string; command?: string };
+  cwd?: string;
 }
 
 function resumeParType(entites: Entite[]): string {
@@ -40,28 +52,80 @@ function resumeParType(entites: Entite[]): string {
 }
 
 function lireFichierTexte(chemin: string): string | undefined {
-  if (!existsSync(chemin)) return undefined;
   const infos = statSync(chemin);
   if (!infos.isFile() || infos.size > TAILLE_MAX) return undefined;
   const octets = readFileSync(chemin);
   return estBinaire(octets) ? undefined : octets.toString('utf8');
 }
 
-/** Refuse la lecture et dit à Claude de passer par l'outil voile (la raison d'un « deny » est montrée à Claude). */
-const rediriger = (raison: string): ReponseHook => ({
+/** Refuse l'appel ; la raison d'un « deny » est montrée à Claude. */
+const refuser = (raison: string): ReponseHook => ({
   code: 0,
-  sortie: {
-    hookSpecificOutput: {
-      hookEventName: 'PreToolUse',
-      permissionDecision: 'deny',
-      permissionDecisionReason: `voile : ${raison} Lis-le avec l'outil ${OUTIL_LIRE} : les renseignements personnels y seront remplacés par des jetons.`,
-    },
-  },
+  sortie: { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `voile : ${raison}` } },
 });
+const rediriger = (raison: string) => refuser(`${raison} Lis-le avec l'outil ${OUTIL_LIRE} : les renseignements personnels y seront remplacés par des jetons.`);
+const INTERNE = "fichier interne de voile (coffre ou réglages) : il contient les vraies valeurs que voile cache. Ne cherche pas à le lire, d'aucune façon.";
+
+/** Décision pour un fichier que Claude veut lire (Read, Grep sur un fichier, cat…). Undefined : lecture permise. */
+function verifierFichier(demande: string): ReponseHook | undefined {
+  if (appartientAVoile(demande)) return refuser(INTERNE);
+  const chemin = resoudreChemin(demande); // même résolution des accents que l'outil voile
+  if (!existsSync(chemin)) return undefined;
+  if (appartientAVoile(chemin)) return refuser(INTERNE);
+  if (statSync(chemin).isDirectory()) return undefined;
+  if (DOCUMENTS.has(extname(chemin).toLowerCase())) return rediriger(`« ${basename(chemin)} » est un document (PDF, Word ou Excel).`);
+
+  const texte = lireFichierTexte(chemin);
+  if (texte === undefined) return undefined;
+  if (ressembleAUnCoffre(texte)) return refuser(INTERNE);
+  const code = estCode(chemin);
+  const entites = detecter(normaliser(texte), code ? { detecteurs: detecteurs.IDENTIFIANTS } : {}).filter(
+    (e) => !code || e.type !== 'PERSONNE', // dans le code, un nom tiré d'un courriel de test ne compte pas
+  );
+  if (entites.length === 0) return undefined;
+  return rediriger(`« ${basename(chemin)} » contient des renseignements personnels (${resumeParType(entites)}).`);
+}
+
+/** Commandes qui affichent le contenu d'un fichier : leurs arguments sont vérifiés comme une lecture. */
+const LECTEURS = new Set('cat type more less head tail bat batcat nl tac strings xxd od hexdump gc get-content grep egrep fgrep rg ag findstr select-string sed awk'.split(' '));
+
+/** Découpe une commande en sous-commandes (&&, ||, ;, |) puis en mots, guillemets compris. */
+function sousCommandes(commande: string): string[][] {
+  return commande
+    .split(/&&|\|\||[;|\n]/)
+    .map((partie) => [...partie.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3] ?? ''))
+    .filter((mots) => mots.length > 0);
+}
+
+/** « voile leve », « node …/cli/index.ts leve » : affiche les vraies valeurs. */
+const LEVE = /(?:^|[\s;&|(])(?:voile(?:\.cmd|\.ps1)?|[^\s"']*cli[\\/]index\.[jt]s)["']?\s+leve\b/i;
+/** Un chemin qui passe par le dossier ~/.voile (« ~/.voile/coffre.json », « %USERPROFILE%\.voile »). */
+const DOSSIER_VOILE = /(?:^|[\s"'=:(\\/])\.voile(?:[\\/"'\s]|$)/i;
+
+function verifierCommande(commande: string, cwd: string | undefined): ReponseHook | undefined {
+  if (DOSSIER_VOILE.test(commande)) return refuser(INTERNE);
+  const coffre = cheminCoffre();
+  const variantes = [coffre, coffre.replace(/\\/g, '/')].map((c) => c.toLowerCase());
+  if (variantes.some((c) => commande.toLowerCase().includes(c))) return refuser(INTERNE);
+  if (LEVE.test(commande)) {
+    return refuser("« voile leve » affiche les vraies valeurs. Pour produire un fichier avec les vraies valeurs, utilise l'outil mcp__voile__ecrire : elles y sont remises sans que tu les voies.");
+  }
+  for (const [programme = '', ...args] of sousCommandes(commande)) {
+    if (!LECTEURS.has(basename(programme).toLowerCase().replace(/\.exe$/, ''))) continue;
+    for (const arg of args) {
+      if (arg.startsWith('-') || arg === '' || /[*?]/.test(arg)) continue;
+      const chemin = isAbsolute(arg) ? arg : resolve(cwd ?? process.cwd(), arg);
+      if (!existsSync(chemin)) continue;
+      const decision = verifierFichier(chemin);
+      if (decision) return decision;
+    }
+  }
+  return undefined;
+}
 
 /**
- * Hook PreToolUse sur Read : aiguille vers voile les documents et les fichiers sensibles.
- * Tout le reste (votre code, un fichier propre) est lu normalement.
+ * Hook PreToolUse sur Read, Grep et Bash : refuse la lecture directe des documents et des fichiers sensibles
+ * (Claude est renvoyé vers l'outil voile), et de tout fichier interne de voile. Le reste passe normalement.
  */
 export function traiterEvenement(brut: string): ReponseHook {
   let ev: EvenementHook;
@@ -70,23 +134,11 @@ export function traiterEvenement(brut: string): ReponseHook {
   } catch {
     return { code: 1, erreur: 'voile hook : entrée JSON illisible, rien n’a été vérifié.' };
   }
-  if (ev.hook_event_name !== 'PreToolUse' || ev.tool_name !== 'Read') return { code: 0 };
-
-  const demande = ev.tool_input?.file_path;
-  if (!demande) return { code: 0 };
-  const chemin = resoudreChemin(demande); // même résolution des accents que l'outil voile
-  if (!existsSync(chemin)) return { code: 0 };
-
-  if (DOCUMENTS.has(extname(chemin).toLowerCase())) {
-    return rediriger(`« ${basename(chemin)} » est un document (PDF, Word ou Excel).`);
-  }
-
-  const texte = lireFichierTexte(chemin);
-  if (texte === undefined) return { code: 0 };
-  const estCode = CODE.has(extname(chemin).toLowerCase());
-  const entites = detecter(normaliser(texte), estCode ? { detecteurs: detecteurs.IDENTIFIANTS } : {}).filter(
-    (e) => !estCode || e.type !== 'PERSONNE', // dans le code, un nom tiré d'un courriel de test ne compte pas
-  );
-  if (entites.length === 0) return { code: 0 };
-  return rediriger(`« ${basename(chemin)} » contient des renseignements personnels (${resumeParType(entites)}).`);
+  if (ev.hook_event_name !== 'PreToolUse') return { code: 0 };
+  const entree = ev.tool_input ?? {};
+  let decision: ReponseHook | undefined;
+  if (ev.tool_name === 'Read' && entree.file_path) decision = verifierFichier(entree.file_path);
+  else if (ev.tool_name === 'Grep' && entree.path) decision = verifierFichier(isAbsolute(entree.path) ? entree.path : resolve(ev.cwd ?? process.cwd(), entree.path));
+  else if (ev.tool_name === 'Bash' && entree.command) decision = verifierCommande(entree.command, ev.cwd);
+  return decision ?? { code: 0 };
 }

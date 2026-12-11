@@ -2,11 +2,11 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { OUTIL_LIRE } from './hook.ts';
+import { OUTIL_LIRE, OUTILS_SURVEILLES } from './hook.ts';
 
 type Reglages = {
   hooks?: Record<string, GroupeHook[]>;
-  permissions?: { allow?: string[] } & Record<string, unknown>;
+  permissions?: { allow?: string[]; deny?: string[] } & Record<string, unknown>;
 } & Record<string, unknown>;
 
 interface GroupeHook {
@@ -35,6 +35,13 @@ function lireReglages(chemin: string): Reglages {
   return contenu.trim() === '' ? {} : (JSON.parse(contenu) as Reglages);
 }
 
+/**
+ * Règles de refus appliquées par Claude Code lui-même (même sans hook) : les fichiers internes de voile
+ * (coffre, réglages) ne se lisent ni ne se modifient avec les outils de fichiers, et « voile leve », qui
+ * affiche les vraies valeurs, ne se lance pas depuis le shell de Claude.
+ */
+export const REGLES_REFUS = ['Read(~/.voile/**)', 'Edit(~/.voile/**)', 'Bash(voile leve)', 'Bash(voile leve *)'];
+
 const estVoile = (commande: string) => /(^|[\s/\\])voile(\.js|\.ts)?["']?\s+hook\b|cli[/\\]index\.(js|ts)["']?\s+hook\b/.test(commande);
 
 /** Retire tout ce que voile a ajouté (hooks, permission) ; supprime ce qui devient vide. */
@@ -53,12 +60,15 @@ function retirer(reglages: Reglages): number {
   }
   if (reglages.hooks && Object.keys(reglages.hooks).length === 0) delete reglages.hooks;
 
-  const permis = reglages.permissions?.allow;
-  if (permis?.includes(OUTIL_LIRE)) {
-    reglages.permissions!.allow = permis.filter((p) => p !== OUTIL_LIRE);
-    retires++;
-    if (reglages.permissions!.allow.length === 0) delete reglages.permissions!.allow;
-    if (Object.keys(reglages.permissions!).length === 0) delete reglages.permissions;
+  const permissions = reglages.permissions;
+  if (permissions) {
+    const avant = (permissions.allow?.length ?? 0) + (permissions.deny?.length ?? 0);
+    if (permissions.allow) permissions.allow = permissions.allow.filter((p) => p !== OUTIL_LIRE);
+    if (permissions.deny) permissions.deny = permissions.deny.filter((p) => !REGLES_REFUS.includes(p));
+    retires += avant - (permissions.allow?.length ?? 0) - (permissions.deny?.length ?? 0);
+    if (permissions.allow?.length === 0) delete permissions.allow;
+    if (permissions.deny?.length === 0) delete permissions.deny;
+    if (Object.keys(permissions).length === 0) delete reglages.permissions;
   }
   return retires;
 }
@@ -96,15 +106,21 @@ export function installer(o: OptionsInstallation): Rapport {
   if (o.hook) {
     reglages.hooks ??= {};
     (reglages.hooks['PreToolUse'] ??= []).push({
-      matcher: 'Read',
+      matcher: OUTILS_SURVEILLES,
       hooks: [{ type: 'command', command: `${o.commande} hook`, timeout: 10 }],
     });
   }
   reglages.permissions ??= {};
   (reglages.permissions.allow ??= []).push(OUTIL_LIRE);
+  (reglages.permissions.deny ??= []).push(...REGLES_REFUS);
   ecrire(o.reglages, reglages);
 
-  const rapport: Rapport = { lignes: [`${o.hook ? 'Hook et permission ajoutés' : 'Permission ajoutée (sans hook)'} dans ${o.reglages}`] };
+  const rapport: Rapport = {
+    lignes: [
+      `${o.hook ? 'Hook, permission et règles de refus ajoutés' : 'Permission et règles de refus ajoutées (sans hook)'} dans ${o.reglages}`,
+      `Claude ne peut pas lire ~/.voile (coffre, réglages) avec ses outils de fichiers, ni lancer « voile leve ».`,
+    ],
+  };
   if (!o.mcp) return rapport;
 
   const morceaux = o.commande.split(/\s+/).filter(Boolean);

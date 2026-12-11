@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { traiterEvenement } from '../src/cli/hook.ts';
-import { desinstaller, installer } from '../src/cli/installation.ts';
+import { desinstaller, installer, REGLES_REFUS } from '../src/cli/installation.ts';
 
 const racine = join(import.meta.dirname, '..');
 const temp = mkdtempSync(join(tmpdir(), 'voile-hook-'));
@@ -78,7 +78,8 @@ describe('installer / desinstaller', () => {
     const installe = JSON.parse(readFileSync(reglages, 'utf8'));
     assert.equal(installe.model, 'opus');
     assert.deepEqual(installe.permissions.allow, ['Bash(git status)', 'mcp__voile__lire']);
-    assert.deepEqual(installe.hooks.PreToolUse.map((g: { matcher: string }) => g.matcher), ['Bash', 'Read']);
+    assert.deepEqual(installe.hooks.PreToolUse.map((g: { matcher: string }) => g.matcher), ['Bash', 'Read|Grep|Bash']);
+    assert.deepEqual(installe.permissions.deny, ['Read(~/.voile/**)', 'Edit(~/.voile/**)', 'Bash(voile leve)', 'Bash(voile leve *)']);
     assert.equal(installe.hooks.PreToolUse[1].hooks[0].command, 'voile hook');
 
     desinstaller(o);
@@ -99,6 +100,71 @@ describe('installer / desinstaller', () => {
     const reglages = join(temp, 'settings-sans-hook.json');
     installer({ reglages, commande: 'voile', mcp: false, hook: true });
     installer({ reglages, commande: 'voile', mcp: false });
-    assert.deepEqual(JSON.parse(readFileSync(reglages, 'utf8')), { permissions: { allow: ['mcp__voile__lire'] } });
+    assert.deepEqual(JSON.parse(readFileSync(reglages, 'utf8')), { permissions: { allow: ['mcp__voile__lire'], deny: REGLES_REFUS } });
+  });
+});
+
+describe('hook : fichiers internes de voile et fichiers de données', () => {
+  const coffre = join(temp, 'interne', 'coffre.json');
+  const avant = process.env['VOILE_COFFRE'];
+  process.env['VOILE_COFFRE'] = coffre;
+  after(() => (avant === undefined ? delete process.env['VOILE_COFFRE'] : (process.env['VOILE_COFFRE'] = avant)));
+  const COFFRE = JSON.stringify({ version: 1, entrees: [{ jeton: '[PERSONNE_1]', type: 'PERSONNE', valeur: 'Julie Tremblay', canonique: 'julie tremblay' }] });
+  const ecrire = (nom: string, contenu: string) => {
+    const chemin = join(temp, nom);
+    writeFileSync(chemin, contenu);
+    return chemin;
+  };
+
+  it('le coffre (où qu’il soit), ~/.voile et une copie renommée du coffre ne se lisent pas', () => {
+    mkdirSync(join(temp, 'interne'), { recursive: true });
+    writeFileSync(coffre, COFFRE);
+    for (const chemin of [coffre, `${coffre}.verrou`, join(homedir(), '.voile', 'config.json'), ecrire('sauvegarde.json', COFFRE)]) {
+      const d = decision(lecture(chemin));
+      assert.equal(d?.['permissionDecision'], 'deny', chemin);
+      assert.match(d?.['permissionDecisionReason'] ?? '', /fichier interne de voile/);
+      assert.doesNotMatch(d?.['permissionDecisionReason'] ?? '', /Tremblay/);
+    }
+  });
+
+  it('un fichier de données (.json, .yaml) est vérifié en entier, noms compris ; la configuration reste du code', () => {
+    assert.equal(decision(lecture(ecrire('clients.json', '{"employe": "Julie Tremblay"}')))?.['permissionDecision'], 'deny');
+    assert.equal(decision(lecture(ecrire('equipe.yaml', 'responsable: Marc Gagnon')))?.['permissionDecision'], 'deny');
+    mkdirSync(join(temp, 'projet'), { recursive: true });
+    assert.deepEqual(lecture(ecrire('projet/package.json', '{"author": "Julie Tremblay"}')), { code: 0 });
+    assert.deepEqual(lecture(ecrire('tests.ts', "const nom = 'Julie Tremblay';")), { code: 0 });
+  });
+
+  const bash = (command: string) => evenement({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: temp });
+
+  it('Bash : rien qui touche au dossier .voile ou au coffre, pas de « voile leve »', () => {
+    for (const commande of [
+      'cat ~/.voile/coffre.json',
+      'type %USERPROFILE%\\.voile\\coffre.json',
+      'Get-Content "$HOME/.voile/projets/x.json"',
+      `python -c "print(open('${coffre.replace(/\\/g, '/')}').read())"`,
+      'voile leve reponse.txt',
+      'cd /tmp && voile leve < reponse.txt',
+      'node C:/outils/voile/src/cli/index.ts leve reponse.txt',
+    ]) {
+      assert.equal(decision(bash(commande))?.['permissionDecision'], 'deny', commande);
+    }
+  });
+
+  it('Bash : cat, head ou grep sur un fichier sensible est refusé comme Read ; le reste passe', () => {
+    ecrire('notes.txt', 'NAS du client : 046 454 286');
+    ecrire('propre.txt', 'Rien de personnel ici.');
+    for (const commande of ['cat notes.txt', 'head -n 5 "notes.txt"', 'ls && grep -n NAS notes.txt', `cat ${join(temp, 'clients.json')}`]) {
+      assert.equal(decision(bash(commande))?.['permissionDecision'], 'deny', commande);
+    }
+    for (const commande of ['cat propre.txt', 'git status && ls -la', 'voile coffre retirer "Date" --jamais', 'cp settings.json.voile.bak settings.json', 'grep -rn Tremblay src/', 'voile pose notes.txt > masque.txt']) {
+      assert.deepEqual(bash(commande), { code: 0 }, commande);
+    }
+  });
+
+  it('Grep sur un fichier sensible est refusé ; sur un dossier, permis', () => {
+    const grep = (path: string) => evenement({ hook_event_name: 'PreToolUse', tool_name: 'Grep', tool_input: { pattern: 'NAS', path }, cwd: temp });
+    assert.equal(decision(grep('notes.txt'))?.['permissionDecision'], 'deny');
+    assert.deepEqual(grep(temp), { code: 0 });
   });
 });

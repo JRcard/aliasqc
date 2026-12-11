@@ -9,6 +9,7 @@ import { cheminCoffre, lireCoffre, modifierCoffre } from './coffre-fichier.ts';
 import { modeleActif } from './config.ts';
 import { DOCUMENTS, extraireDocument } from './extraire.ts';
 import { extraire } from './lecture.ts';
+import { appartientAVoile } from './protection.ts';
 import { interrogerTableau } from './tableau.ts';
 import { normaliser } from '../core/index.ts';
 
@@ -19,7 +20,8 @@ const INSTRUCTIONS = `voile protège les renseignements personnels et confidenti
 - Pour produire des versions sans renseignements personnels de documents (par exemple pour les garder dans un dépôt git à la place des originaux), utilise l'outil « copier » : Excel et CSV gardent leur format (feuilles, formules, mise en forme), PDF et Word deviennent des .md voilés. Ne réécris pas les fichiers toi-même.
 - Si « lire » échoue sur un PDF scanné, ne le lis pas autrement (pas de Read, pas d'image) : explique-le à l'utilisateur.
 - Le texte reçu contient des jetons comme [PERSONNE_1], [ORGANISATION_2] ou [NAS_1] à la place des vraies valeurs. Garde-les exactement tels quels, ne les invente pas, ne les modifie pas.
-- Pour produire un fichier à partir de ces données, utilise l'outil « ecrire » de voile : il remet les vraies valeurs sur le poste de l'utilisateur, sans que tu les voies.`;
+- Pour produire un fichier à partir de ces données, utilise l'outil « ecrire » de voile : il remet les vraies valeurs sur le poste de l'utilisateur, sans que tu les voies.
+- Ne cherche jamais à lire le coffre de voile ni le dossier ~/.voile, et ne lance pas « voile leve » : ils contiennent ou affichent les vraies valeurs.`;
 
 const OUTILS = [
   {
@@ -183,6 +185,8 @@ async function appelerOutil(nom: string, args: Record<string, unknown>, options:
   const brut = typeof args['chemin'] === 'string' ? args['chemin'] : undefined;
   const chemin = brut === undefined ? undefined : nom === 'ecrire' ? resoudreDestination(brut) : resoudreChemin(brut);
   if (!chemin) return texte('Paramètre « chemin » manquant.', true);
+  // Le coffre et les réglages contiennent les vraies valeurs : aucun outil ne les lit ni ne les écrit.
+  if (appartientAVoile(chemin, [cheminC])) return texte('voile : fichier interne de voile (coffre ou réglages), ni lu ni écrit par ces outils.', true);
 
   if (nom === 'lire') {
     const r = await lireVoile(chemin, cheminC, options);
@@ -225,6 +229,7 @@ async function appelerOutil(nom: string, args: Record<string, unknown>, options:
   if (nom === 'copier') {
     const { copier } = await import('./copie.ts');
     const vers = typeof args['vers'] === 'string' ? resoudreDestination(args['vers']) : `${chemin.replace(/[\\/]+$/, '')}-voile`;
+    if (appartientAVoile(vers, [cheminC])) return texte('voile : le dossier de sortie ne peut pas être dans le dossier interne de voile.', true);
     const rapports = await copier(chemin, {
       vers,
       avecCoffre: (travail) => modifierCoffre(cheminC, travail),
