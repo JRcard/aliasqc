@@ -24,9 +24,20 @@ const INSTRUCTIONS = `voile protège les renseignements personnels et confidenti
 - Pour produire un fichier à partir de ces données, utilise l'outil « ecrire » de voile : il remet les vraies valeurs sur le poste de l'utilisateur, sans que tu les voies.
 - Ne cherche jamais à lire le coffre de voile ni le dossier ~/.voile, et ne lance pas « voile leve » : ils contiennent ou affichent les vraies valeurs.`;
 
-const OUTILS = [
+/**
+ * Annotations MCP : indices pour le client (Claude Code), qui s'en sert pour décider quoi faire confirmer.
+ * « lire » et « tableau » ne modifient aucun fichier de l'utilisateur ; ils complètent seulement le coffre
+ * interne de voile (attribution des jetons), ce qui ne change rien à ce que l'utilisateur voit.
+ */
+const LECTURE = { readOnlyHint: true, idempotentHint: true, openWorldHint: false };
+/** Écrit des fichiers, et peut en remplacer un qui existe déjà (même chemin). */
+const ECRITURE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
+
+export const OUTILS = [
   {
     name: 'lire',
+    title: 'Lire un document (voilé)',
+    annotations: { title: 'Lire un document (voilé)', ...LECTURE },
     description:
       "Lit un fichier (PDF, y compris scanné grâce à l'OCR local ; Word .docx .docm ; Excel .xlsx .xlsm ; CSV ; texte) et renvoie son contenu avec les renseignements personnels et confidentiels remplacés par des jetons comme [PERSONNE_1]. Les gros fichiers se lisent par morceaux.",
     inputSchema: {
@@ -52,6 +63,8 @@ const OUTILS = [
   },
   {
     name: 'tableau',
+    title: 'Calculer sur un tableau (voilé)',
+    annotations: { title: 'Calculer sur un tableau (voilé)', ...LECTURE },
     description:
       'Calcule sur un tableau (Excel, CSV) sans tout lire : filtres, totaux, comptes, moyennes, regroupements. Le calcul se fait sur le poste avec les vraies valeurs ; tu ne reçois que le résultat, libellés voilés. Sans « calculs », renvoie les lignes filtrées. Dans une colonne de noms (jetons), on ne filtre que par jeton.',
     inputSchema: {
@@ -93,6 +106,8 @@ const OUTILS = [
   },
   {
     name: 'copier',
+    title: 'Faire des copies voilées',
+    annotations: { title: 'Faire des copies voilées', ...ECRITURE },
     description:
       "Produit des copies voilées d'un fichier ou d'un dossier, dans un autre dossier : Excel (.xlsx, .xlsm) et CSV gardent leur format (feuilles, nombres, dates, formules, mise en forme ; seules les cellules sensibles changent), PDF et Word deviennent des .md voilés, les noms de fichiers sont voilés aussi. Les originaux ne sont jamais modifiés. À utiliser pour remplacer des documents par des versions sans renseignements personnels (dépôt git, partage). Renvoie un rapport (noms voilés seulement).",
     inputSchema: {
@@ -113,6 +128,8 @@ const OUTILS = [
   },
   {
     name: 'ecrire',
+    title: 'Écrire un fichier avec les vraies valeurs',
+    annotations: { title: 'Écrire un fichier avec les vraies valeurs', ...ECRITURE },
     description:
       'Écrit un fichier texte (.txt, .md, .csv, .html, .json…) en remplaçant les jetons comme [NAS_1] par les vraies valeurs. Les vraies valeurs ne te sont jamais montrées.',
     inputSchema: {

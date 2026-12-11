@@ -191,3 +191,21 @@ describe('MCP : fichiers internes de voile', () => {
     );
   });
 });
+
+describe('MCP : annotations des outils', () => {
+  it('lire et tableau ne modifient rien ; copier et ecrire écrivent et peuvent remplacer un fichier', async () => {
+    const r = (await traiterMessage({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, options)) as {
+      result: { tools: { name: string; title: string; annotations: Record<string, unknown> }[] };
+    };
+    const parNom = Object.fromEntries(r.result.tools.map((o) => [o.name, o]));
+    for (const nom of ['lire', 'tableau']) {
+      assert.equal(parNom[nom]!.annotations['readOnlyHint'], true, nom);
+      assert.equal(parNom[nom]!.annotations['openWorldHint'], false, nom);
+    }
+    for (const nom of ['copier', 'ecrire']) {
+      assert.equal(parNom[nom]!.annotations['readOnlyHint'], false, nom);
+      assert.equal(parNom[nom]!.annotations['destructiveHint'], true, nom);
+    }
+    assert.ok(r.result.tools.every((o) => o.title && o.annotations['title'] === o.title));
+  });
+});
