@@ -8,9 +8,9 @@ import { traiterEvenement } from '../src/cli/hook.ts';
 import { desinstaller, installer, REGLES_REFUS } from '../src/cli/installation.ts';
 
 const racine = join(import.meta.dirname, '..');
-const temp = mkdtempSync(join(tmpdir(), 'voile-hook-'));
+const temp = mkdtempSync(join(tmpdir(), 'aliasqc-hook-'));
 after(() => rmSync(temp, { recursive: true, force: true }));
-process.env['VOILE_JAMAIS'] = join(temp, 'jamais-absent.txt'); // pas la liste personnelle de la machine
+process.env['ALIASQC_JAMAIS'] = join(temp, 'jamais-absent.txt'); // pas la liste personnelle de la machine
 
 const evenement = (e: object) => traiterEvenement(JSON.stringify(e));
 const lecture = (file_path: string) =>
@@ -19,10 +19,10 @@ const decision = (r: ReturnType<typeof traiterEvenement>) =>
   (r.sortie as { hookSpecificOutput?: Record<string, string> } | undefined)?.hookSpecificOutput;
 
 describe('hook PreToolUse (Read)', () => {
-  it('redirige un fichier texte sensible vers voile, sans en répéter les valeurs', () => {
+  it('redirige un fichier texte sensible vers aliasqc, sans en répéter les valeurs', () => {
     const d = decision(lecture(join(racine, 'fixtures', 'courriel-client.txt')));
     assert.equal(d?.['permissionDecision'], 'deny');
-    assert.match(d?.['permissionDecisionReason'] ?? '', /mcp__voile__lire/);
+    assert.match(d?.['permissionDecisionReason'] ?? '', /mcp__aliasqc__lire/);
     assert.match(d?.['permissionDecisionReason'] ?? '', /1 NAS/);
     assert.doesNotMatch(d?.['permissionDecisionReason'] ?? '', /046 454 286/);
   });
@@ -71,12 +71,12 @@ describe('hook PreToolUse (Read)', () => {
     assert.equal(decision(lecture(notes))?.['permissionDecision'], 'deny');
     const jamais = join(temp, 'jamais.txt');
     writeFileSync(jamais, 'Ismaël\n');
-    const avant = process.env['VOILE_JAMAIS'];
-    process.env['VOILE_JAMAIS'] = jamais;
+    const avant = process.env['ALIASQC_JAMAIS'];
+    process.env['ALIASQC_JAMAIS'] = jamais;
     try {
       assert.deepEqual(lecture(notes), { code: 0 });
     } finally {
-      process.env['VOILE_JAMAIS'] = avant;
+      process.env['ALIASQC_JAMAIS'] = avant;
     }
   });
 
@@ -91,7 +91,7 @@ describe('hook PreToolUse (Read)', () => {
     assert.equal(traiterEvenement('pas du json').code, 1);
   });
 
-  it('bout en bout : Claude Code envoie un événement, voile répond en JSON', () => {
+  it('bout en bout : Claude Code envoie un événement, aliasqc répond en JSON', () => {
     const r = spawnSync(process.execPath, [join(racine, 'src', 'cli', 'index.ts'), 'hook'], {
       input: JSON.stringify({
         hook_event_name: 'PreToolUse',
@@ -114,28 +114,28 @@ describe('installer / desinstaller', () => {
       hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'mon-script.sh' }] }] },
     };
     writeFileSync(reglages, JSON.stringify(origine));
-    const o = { reglages, commande: 'voile', mcp: false, hook: true };
+    const o = { reglages, commande: 'aliasqc', mcp: false, hook: true };
 
     installer(o);
     installer(o); // deux fois : pas de doublon
     const installe = JSON.parse(readFileSync(reglages, 'utf8'));
     assert.equal(installe.model, 'opus');
-    assert.deepEqual(installe.permissions.allow, ['Bash(git status)', 'mcp__voile__lire']);
+    assert.deepEqual(installe.permissions.allow, ['Bash(git status)', 'mcp__aliasqc__lire']);
     assert.deepEqual(
       installe.hooks.PreToolUse.map((g: { matcher: string }) => g.matcher),
       ['Bash', 'Read|Grep|Bash'],
     );
     assert.deepEqual(installe.permissions.deny, [
-      'Read(~/.voile/**)',
-      'Edit(~/.voile/**)',
-      'Bash(voile leve)',
-      'Bash(voile leve *)',
+      'Read(~/.aliasqc/**)',
+      'Edit(~/.aliasqc/**)',
+      'Bash(aliasqc leve)',
+      'Bash(aliasqc leve *)',
     ]);
-    assert.equal(installe.hooks.PreToolUse[1].hooks[0].command, 'voile hook');
+    assert.equal(installe.hooks.PreToolUse[1].hooks[0].command, 'aliasqc hook');
 
     desinstaller(o);
     assert.deepEqual(JSON.parse(readFileSync(reglages, 'utf8')), origine);
-    assert.deepEqual(JSON.parse(readFileSync(reglages + '.voile.bak', 'utf8')), origine);
+    assert.deepEqual(JSON.parse(readFileSync(reglages + '.aliasqc.bak', 'utf8')), origine);
   });
 
   it('crée settings.json s’il n’existe pas, et le vide en désinstallant', () => {
@@ -149,19 +149,19 @@ describe('installer / desinstaller', () => {
 
   it('sans l’option hook, n’ajoute que la permission et retire un hook déjà installé', () => {
     const reglages = join(temp, 'settings-sans-hook.json');
-    installer({ reglages, commande: 'voile', mcp: false, hook: true });
-    installer({ reglages, commande: 'voile', mcp: false });
+    installer({ reglages, commande: 'aliasqc', mcp: false, hook: true });
+    installer({ reglages, commande: 'aliasqc', mcp: false });
     assert.deepEqual(JSON.parse(readFileSync(reglages, 'utf8')), {
-      permissions: { allow: ['mcp__voile__lire'], deny: REGLES_REFUS },
+      permissions: { allow: ['mcp__aliasqc__lire'], deny: REGLES_REFUS },
     });
   });
 });
 
-describe('hook : fichiers internes de voile et fichiers de données', () => {
+describe('hook : fichiers internes d’aliasqc et fichiers de données', () => {
   const coffre = join(temp, 'interne', 'coffre.json');
-  const avant = process.env['VOILE_COFFRE'];
-  process.env['VOILE_COFFRE'] = coffre;
-  after(() => (avant === undefined ? delete process.env['VOILE_COFFRE'] : (process.env['VOILE_COFFRE'] = avant)));
+  const avant = process.env['ALIASQC_COFFRE'];
+  process.env['ALIASQC_COFFRE'] = coffre;
+  after(() => (avant === undefined ? delete process.env['ALIASQC_COFFRE'] : (process.env['ALIASQC_COFFRE'] = avant)));
   const COFFRE = JSON.stringify({
     version: 1,
     entrees: [{ jeton: '[PERSONNE_1]', type: 'PERSONNE', valeur: 'Julie Tremblay', canonique: 'julie tremblay' }],
@@ -172,18 +172,18 @@ describe('hook : fichiers internes de voile et fichiers de données', () => {
     return chemin;
   };
 
-  it('le coffre (où qu’il soit), ~/.voile et une copie renommée du coffre ne se lisent pas', () => {
+  it('le coffre (où qu’il soit), ~/.aliasqc et une copie renommée du coffre ne se lisent pas', () => {
     mkdirSync(join(temp, 'interne'), { recursive: true });
     writeFileSync(coffre, COFFRE);
     for (const chemin of [
       coffre,
       `${coffre}.verrou`,
-      join(homedir(), '.voile', 'config.json'),
+      join(homedir(), '.aliasqc', 'config.json'),
       ecrire('sauvegarde.json', COFFRE),
     ]) {
       const d = decision(lecture(chemin));
       assert.equal(d?.['permissionDecision'], 'deny', chemin);
-      assert.match(d?.['permissionDecisionReason'] ?? '', /fichier interne de voile/);
+      assert.match(d?.['permissionDecisionReason'] ?? '', /fichier interne d’aliasqc/);
       assert.doesNotMatch(d?.['permissionDecisionReason'] ?? '', /Tremblay/);
     }
   });
@@ -202,15 +202,15 @@ describe('hook : fichiers internes de voile et fichiers de données', () => {
   const bash = (command: string) =>
     evenement({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: temp });
 
-  it('Bash : rien qui touche au dossier .voile ou au coffre, pas de « voile leve »', () => {
+  it('Bash : rien qui touche au dossier .aliasqc ou au coffre, pas de « aliasqc leve »', () => {
     for (const commande of [
-      'cat ~/.voile/coffre.json',
-      'type %USERPROFILE%\\.voile\\coffre.json',
-      'Get-Content "$HOME/.voile/projets/x.json"',
+      'cat ~/.aliasqc/coffre.json',
+      'type %USERPROFILE%\\.aliasqc\\coffre.json',
+      'Get-Content "$HOME/.aliasqc/projets/x.json"',
       `python -c "print(open('${coffre.replace(/\\/g, '/')}').read())"`,
-      'voile leve reponse.txt',
-      'cd /tmp && voile leve < reponse.txt',
-      'node C:/outils/voile/src/cli/index.ts leve reponse.txt',
+      'aliasqc leve reponse.txt',
+      'cd /tmp && aliasqc leve < reponse.txt',
+      'node C:/outils/aliasqc/src/cli/index.ts leve reponse.txt',
     ]) {
       assert.equal(decision(bash(commande))?.['permissionDecision'], 'deny', commande);
     }
@@ -230,10 +230,10 @@ describe('hook : fichiers internes de voile et fichiers de données', () => {
     for (const commande of [
       'cat propre.txt',
       'git status && ls -la',
-      'voile coffre retirer "Date" --jamais',
-      'cp settings.json.voile.bak settings.json',
+      'aliasqc coffre retirer "Date" --jamais',
+      'cp settings.json.aliasqc.bak settings.json',
       'grep -rn Tremblay src/',
-      'voile pose notes.txt > masque.txt',
+      'aliasqc pose notes.txt > masque.txt',
     ]) {
       assert.deepEqual(bash(commande), { code: 0 }, commande);
     }

@@ -11,7 +11,7 @@ import { dossierOcr, fermerOcr } from '../src/cli/ocr.ts';
 import { pdf, xlsx } from './outils/documents.ts';
 
 const racine = join(import.meta.dirname, '..');
-const temp = mkdtempSync(join(tmpdir(), 'voile-lecture-'));
+const temp = mkdtempSync(join(tmpdir(), 'aliasqc-lecture-'));
 after(async () => {
   await fermerOcr(); // le processus d'OCR garderait les tests ouverts
   rmSync(temp, { recursive: true, force: true });
@@ -103,8 +103,8 @@ describe('lecture par morceaux', () => {
 
 const ocrPret = existsSync(join(dossierOcr(), 'fra.traineddata'));
 
-describe('PDF scanné (OCR)', { skip: !ocrPret && 'OCR non préparé (voile modele)' }, () => {
-  it('le texte du scan est lu par OCR, puis voilé', async () => {
+describe('PDF scanné (OCR)', { skip: !ocrPret && 'OCR non préparé (aliasqc modele)' }, () => {
+  it('le texte du scan est lu par OCR, puis masqué', async () => {
     const r = await lire({ chemin: join(racine, 'fixtures', 'scan-fictif.pdf') });
     assert.equal(r.erreur, false, r.texte);
     assert.match(r.texte, /lue\(s\) par OCR/);
@@ -132,24 +132,24 @@ describe('PDF scanné (OCR)', { skip: !ocrPret && 'OCR non préparé (voile mode
   });
 });
 
-describe('voile coffre (ligne de commande)', () => {
+describe('aliasqc coffre (ligne de commande)', () => {
   const cli = join(racine, 'src', 'cli', 'index.ts');
   const coffre = join(temp, 'coffre-cli.json');
-  const env = { ...process.env, VOILE_MODELE: '0', VOILE_JAMAIS: join(temp, 'jamais.txt') };
-  const voile = (args: string[], input?: string) =>
+  const env = { ...process.env, ALIASQC_MODELE: '0', ALIASQC_JAMAIS: join(temp, 'jamais.txt') };
+  const aliasqc = (args: string[], input?: string) =>
     spawnSync(process.execPath, [cli, ...args, '--coffre', coffre], { input, encoding: 'utf8', env });
 
   it('liste n’affiche que des aperçus, retirer --jamais retire et ajoute à la liste', () => {
-    voile(['pose'], 'Mme Tremblay et M. Paul Roy');
-    const liste = voile(['coffre', 'liste']);
+    aliasqc(['pose'], 'Mme Tremblay et M. Paul Roy');
+    const liste = aliasqc(['coffre', 'liste']);
     assert.match(liste.stdout, /\[PERSONNE_1\]/);
     assert.doesNotMatch(liste.stdout, /Tremblay|Paul Roy/);
 
-    const r = voile(['coffre', 'retirer', 'Tremblay', '--jamais']);
+    const r = aliasqc(['coffre', 'retirer', 'Tremblay', '--jamais']);
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stderr, /1 entrée\(s\) retirée/);
     assert.equal(readFileSync(join(temp, 'jamais.txt'), 'utf8'), 'Tremblay\n');
-    assert.equal(voile(['pose'], 'Tremblay').stdout, 'Tremblay');
+    assert.equal(aliasqc(['pose'], 'Tremblay').stdout, 'Tremblay');
   });
 
   it('scan lit aussi les documents (Excel)', () => {
@@ -161,7 +161,7 @@ describe('voile coffre (ligne de commande)', () => {
         ['Julie Tremblay', 'julie@exemple.ca'],
       ]),
     );
-    const r = voile(['scan', chemin]);
+    const r = aliasqc(['scan', chemin]);
     assert.equal(r.status, 1, r.stderr);
     assert.match(r.stdout, /PERSONNE/);
     assert.match(r.stdout, /COURRIEL/);

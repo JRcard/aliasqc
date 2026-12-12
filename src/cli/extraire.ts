@@ -6,7 +6,7 @@ import { etape, type Suivi } from './suivi.ts';
 const WORD = new Set(['.docx', '.docm', '.dotx', '.dotm']);
 const EXCEL = new Set(['.xlsx', '.xlsm', '.xltx', '.xltm']);
 
-/** Documents que voile sait ouvrir et que le hook redirige toujours vers l'outil voile. */
+/** Documents qu’aliasqc sait ouvrir et que le hook redirige toujours vers l'outil aliasqc. */
 export const DOCUMENTS = new Set(['.pdf', ...WORD, ...EXCEL]);
 
 const TAILLE_MAX = 50 * 1024 * 1024;

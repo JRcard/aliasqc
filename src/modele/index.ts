@@ -1,5 +1,5 @@
 // Niveau 2 : détection des noms par un modèle local (CamemBERT-NER, français).
-// Chargé seulement à la demande ; si la bibliothèque ou le modèle manque, voile reste au niveau 1.
+// Chargé seulement à la demande ; si la bibliothèque ou le modèle manque, aliasqc reste au niveau 1.
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { canoniqueNom, canoniqueOrganisation } from '../core/index.ts';
@@ -19,7 +19,7 @@ export interface JetonModele {
 
 type Analyseur = (texte: string) => Promise<JetonModele[]>;
 
-export const dossierModeles = (): string => process.env['VOILE_MODELES'] ?? join(homedir(), '.voile', 'modeles');
+export const dossierModeles = (): string => process.env['ALIASQC_MODELES'] ?? join(homedir(), '.aliasqc', 'modeles');
 
 let chargement: Promise<Analyseur> | undefined;
 

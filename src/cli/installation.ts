@@ -17,7 +17,7 @@ interface GroupeHook {
 export interface OptionsInstallation {
   /** settings.json de Claude Code. */
   reglages: string;
-  /** Commande qui lance voile (par défaut « voile »). */
+  /** Commande qui lance aliasqc (par défaut « aliasqc »). */
   commande: string;
   /** Faux dans les tests : n'appelle pas « claude mcp ». */
   mcp: boolean;
@@ -36,22 +36,27 @@ function lireReglages(chemin: string): Reglages {
 }
 
 /**
- * Règles de refus appliquées par Claude Code lui-même (même sans hook) : les fichiers internes de voile
- * (coffre, réglages) ne se lisent ni ne se modifient avec les outils de fichiers, et « voile leve », qui
+ * Règles de refus appliquées par Claude Code lui-même (même sans hook) : les fichiers internes d’aliasqc
+ * (coffre, réglages) ne se lisent ni ne se modifient avec les outils de fichiers, et « aliasqc leve », qui
  * affiche les vraies valeurs, ne se lance pas depuis le shell de Claude.
  */
-export const REGLES_REFUS = ['Read(~/.voile/**)', 'Edit(~/.voile/**)', 'Bash(voile leve)', 'Bash(voile leve *)'];
+export const REGLES_REFUS = [
+  'Read(~/.aliasqc/**)',
+  'Edit(~/.aliasqc/**)',
+  'Bash(aliasqc leve)',
+  'Bash(aliasqc leve *)',
+];
 
-const estVoile = (commande: string) =>
-  /(^|[\s/\\])voile(\.js|\.ts)?["']?\s+hook\b|cli[/\\]index\.(js|ts)["']?\s+hook\b/.test(commande);
+const estAliasqc = (commande: string) =>
+  /(^|[\s/\\])aliasqc(\.js|\.ts)?["']?\s+hook\b|cli[/\\]index\.(js|ts)["']?\s+hook\b/.test(commande);
 
-/** Retire tout ce que voile a ajouté (hooks, permission) ; supprime ce qui devient vide. */
+/** Retire tout ce qu’aliasqc a ajouté (hooks, permission) ; supprime ce qui devient vide. */
 function retirer(reglages: Reglages): number {
   let retires = 0;
   for (const [evenement, groupes] of Object.entries(reglages.hooks ?? {})) {
     const restants = groupes
       .map((g) => {
-        const hooks = g.hooks.filter((h) => !estVoile(h.command));
+        const hooks = g.hooks.filter((h) => !estAliasqc(h.command));
         retires += g.hooks.length - hooks.length;
         return { ...g, hooks };
       })
@@ -75,8 +80,8 @@ function retirer(reglages: Reglages): number {
 }
 
 function ecrire(chemin: string, reglages: Reglages): void {
-  if (existsSync(chemin) && !existsSync(chemin + '.voile.bak')) {
-    writeFileSync(chemin + '.voile.bak', readFileSync(chemin));
+  if (existsSync(chemin) && !existsSync(chemin + '.aliasqc.bak')) {
+    writeFileSync(chemin + '.aliasqc.bak', readFileSync(chemin));
   }
   writeFileSync(chemin, JSON.stringify(reglages, null, 2) + '\n');
 }
@@ -96,10 +101,10 @@ export interface Rapport {
 }
 
 /**
- * Installe voile dans Claude Code :
- * - le serveur MCP « voile » (portée utilisateur) ;
- * - sur demande seulement (option hook), le hook PreToolUse sur Read qui aiguille les documents vers voile ;
- * - la permission de lire avec voile sans confirmation (la lecture voilée ne montre rien de sensible).
+ * Installe aliasqc dans Claude Code :
+ * - le serveur MCP « aliasqc » (portée utilisateur) ;
+ * - sur demande seulement (option hook), le hook PreToolUse sur Read qui aiguille les documents vers aliasqc ;
+ * - la permission de lire avec aliasqc sans confirmation (la lecture masquée ne montre rien de sensible).
  */
 export function installer(o: OptionsInstallation): Rapport {
   const reglages = lireReglages(o.reglages);
@@ -119,19 +124,19 @@ export function installer(o: OptionsInstallation): Rapport {
   const rapport: Rapport = {
     lignes: [
       `${o.hook ? 'Hook, permission et règles de refus ajoutés' : 'Permission et règles de refus ajoutées (sans hook)'} dans ${o.reglages}`,
-      `Claude ne peut pas lire ~/.voile (coffre, réglages) avec ses outils de fichiers, ni lancer « voile leve ».`,
+      `Claude ne peut pas lire ~/.aliasqc (coffre, réglages) avec ses outils de fichiers, ni lancer « aliasqc leve ».`,
     ],
   };
   if (!o.mcp) return rapport;
 
   const morceaux = o.commande.split(/\s+/).filter(Boolean);
-  claudeMcp(['remove', '--scope', 'user', 'voile']); // réinstallation : on ignore l'erreur si absent
-  const erreur = claudeMcp(['add', '--scope', 'user', 'voile', '--', ...morceaux, 'mcp']);
+  claudeMcp(['remove', '--scope', 'user', 'aliasqc']); // réinstallation : on ignore l'erreur si absent
+  const erreur = claudeMcp(['add', '--scope', 'user', 'aliasqc', '--', ...morceaux, 'mcp']);
   if (erreur) {
     rapport.lignes.push(`Serveur MCP non enregistré : ${erreur}`);
-    rapport.aFaire = `claude mcp add --scope user voile -- ${o.commande} mcp`;
+    rapport.aFaire = `claude mcp add --scope user aliasqc -- ${o.commande} mcp`;
   } else {
-    rapport.lignes.push('Serveur MCP « voile » enregistré (portée utilisateur).');
+    rapport.lignes.push('Serveur MCP « aliasqc » enregistré (portée utilisateur).');
   }
   return rapport;
 }
@@ -143,12 +148,12 @@ export function desinstaller(o: Omit<OptionsInstallation, 'commande'>): Rapport 
     const n = retirer(reglages);
     if (n > 0) ecrire(o.reglages, reglages);
     rapport.lignes.push(
-      n > 0 ? `${n} réglage(s) voile retiré(s) de ${o.reglages}` : `Rien de voile dans ${o.reglages}`,
+      n > 0 ? `${n} réglage(s) aliasqc retiré(s) de ${o.reglages}` : `Rien d’aliasqc dans ${o.reglages}`,
     );
   }
   if (o.mcp) {
-    const erreur = claudeMcp(['remove', '--scope', 'user', 'voile']);
-    rapport.lignes.push(erreur ? `Serveur MCP : ${erreur}` : 'Serveur MCP « voile » retiré.');
+    const erreur = claudeMcp(['remove', '--scope', 'user', 'aliasqc']);
+    rapport.lignes.push(erreur ? `Serveur MCP : ${erreur}` : 'Serveur MCP « aliasqc » retiré.');
   }
   return rapport;
 }

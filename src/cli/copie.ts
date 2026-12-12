@@ -1,4 +1,4 @@
-// « voile copie » : des copies voilées d'un dossier de documents, à garder dans un dépôt de développement.
+// « aliasqc copie » : des copies masquées d'un dossier de documents, à garder dans un dépôt de développement.
 // Excel et CSV gardent leur format (seules les cellules sensibles changent) ; PDF et Word deviennent du Markdown.
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
@@ -33,7 +33,7 @@ export interface OptionsCopie {
 export interface RapportFichier {
   /** Chemin d'origine (relatif) : peut contenir un nom, ne jamais le montrer à une IA. */
   source: string;
-  /** Chemin voilé (relatif), même pour un fichier ignoré ou refusé : c'est lui qu'on affiche. */
+  /** Chemin masqué (relatif), même pour un fichier ignoré ou refusé : c'est lui qu'on affiche. */
   nom: string;
   cible?: string;
   statut: 'copie' | 'ignore' | 'refuse';
@@ -41,7 +41,7 @@ export interface RapportFichier {
   notes: string[];
 }
 
-interface Voile {
+interface Masquage {
   source: string;
   masque: string;
   entites: Entite[];
@@ -95,7 +95,7 @@ function motif(valeurs: Iterable<string>, drapeaux = 'gu'): RegExp | undefined {
 }
 
 /** Valeur d'origine → remplacement (jeton ou substitut), pour chaque entité masquée. */
-function remplacements(v: Voile, coffre: Coffre, substituts: boolean): Map<string, string> {
+function remplacements(v: Masquage, coffre: Coffre, substituts: boolean): Map<string, string> {
   const res = new Map<string, string>();
   const parJeton = new Map(coffre.entrees().map((x) => [x.jeton, x]));
   v.entites.forEach((e, i) => {
@@ -123,7 +123,7 @@ export function nettoyerXml(xml: string, re: RegExp | undefined, table: Map<stri
 }
 
 /**
- * Excel : on modifie le fichier de l'intérieur. Cellules sensibles → texte voilé (style gardé) ;
+ * Excel : on modifie le fichier de l'intérieur. Cellules sensibles → texte masqué (style gardé) ;
  * textes partagés devenus inutiles → vidés ; commentaires, caches de tableaux croisés, noms de feuilles →
  * mêmes remplacements ; auteur du fichier → effacé. Puis un filet de sécurité cherche chaque valeur
  * remplacée dans toutes les parties : s'il en reste une, la copie est refusée.
@@ -131,11 +131,11 @@ export function nettoyerXml(xml: string, re: RegExp | undefined, table: Map<stri
 async function copierExcel(
   chemin: string,
   o: OptionsCopie,
-  voiler: (t: string) => Promise<Voile>,
+  masquer: (t: string) => Promise<Masquage>,
   sousCoffre: <T>(travail: (coffre: Coffre) => T) => T,
-): Promise<{ octets: Uint8Array; v: Voile }> {
+): Promise<{ octets: Uint8Array; v: Masquage }> {
   const doc = await extraireDocument(chemin, o.suivi);
-  const v = await voiler(doc.texte);
+  const v = await masquer(doc.texte);
   const src = v.source.split('\n');
   const msk = v.masque.split('\n');
   if (src.length !== msk.length) throw new Error('alignement des lignes impossible');
@@ -221,7 +221,7 @@ async function copierExcel(
     if (/\.(xml|rels|vml)$/i.test(nom)) ecrire(nom, nettoyerXml(texte(nom)!, re, table));
   }
 
-  // Filet de sécurité : une valeur remplacée qui traînerait encore quelque part (sauf là où voile l'a laissée visible).
+  // Filet de sécurité : une valeur remplacée qui traînerait encore quelque part (sauf là où aliasqc l'a laissée visible).
   const visibles = new Set<string>();
   if (re) for (const m of v.masque.matchAll(new RegExp(re.source, 'gu'))) visibles.add(m[0]);
   const filet = motif(
@@ -242,7 +242,7 @@ async function copierExcel(
 const compter = (entites: Entite[]) =>
   entites.reduce<Record<string, number>>((acc, e) => ((acc[e.type] = (acc[e.type] ?? 0) + 1), acc), {});
 
-/** Voile un fichier ou un dossier entier vers `o.vers`. */
+/** Masque un fichier ou un dossier entier vers `o.vers`. */
 export async function copier(source: string, o: OptionsCopie): Promise<RapportFichier[]> {
   const racine = resolve(source);
   const vers = resolve(o.vers);
@@ -259,7 +259,7 @@ export async function copier(source: string, o: OptionsCopie): Promise<RapportFi
   const sousCoffre = <T>(travail: (coffre: Coffre) => T): T =>
     o.avecCoffre ? o.avecCoffre(travail) : travail(memoire);
 
-  const voiler = async (texte: string): Promise<Voile> => {
+  const masquer = async (texte: string): Promise<Masquage> => {
     const a = await analyser(texte, o.modele, o.suivi); // le modèle tourne hors verrou
     const { r, masque } = sousCoffre((coffre) => {
       const r = pose(a.source, { coffre, supplementaires: a.supplementaires, jamais: o.jamais });
@@ -274,7 +274,7 @@ export async function copier(source: string, o: OptionsCopie): Promise<RapportFi
     };
   };
   /** Un nom de fichier peut contenir un nom : « Paie Julie Tremblay.xlsx ». Dossiers compris. */
-  const nomVoile = (chemin: string) =>
+  const nomMasque = (chemin: string) =>
     relative(base, chemin)
       .split(sep)
       .map((morceau) => {
@@ -291,27 +291,27 @@ export async function copier(source: string, o: OptionsCopie): Promise<RapportFi
     const ext = extname(chemin).toLowerCase();
     const rapport: RapportFichier = {
       source: relative(base, chemin) || basename(chemin),
-      nom: nomVoile(chemin),
+      nom: nomMasque(chemin),
       statut: 'copie',
       parType: {},
       notes: [],
     };
-    await etape(o.suivi, `Copie de « ${rapport.nom} »`, k + 1, fichiers.length); // nom voilé seulement
+    await etape(o.suivi, `Copie de « ${rapport.nom} »`, k + 1, fichiers.length); // nom masqué seulement
     rapports.push(rapport);
     try {
       let sortie: Uint8Array | string;
-      let cible = nomVoile(chemin);
-      let v: Voile;
+      let cible = nomMasque(chemin);
+      let v: Masquage;
       if (EXCEL.has(ext)) {
-        ({ octets: sortie, v } = await copierExcel(chemin, o, voiler, sousCoffre));
+        ({ octets: sortie, v } = await copierExcel(chemin, o, masquer, sousCoffre));
       } else if (DOCUMENTS.has(ext)) {
         const doc = await extraireDocument(chemin, o.suivi);
-        v = await voiler(doc.texte);
+        v = await masquer(doc.texte);
         if (doc.pagesOcr.length > 0) rapport.notes.push(`pages lues par OCR : ${doc.pagesOcr.join(', ')}`);
         cible += '.md';
-        sortie = `<!-- Copie voilée par voile ; les jetons comme [PERSONNE_1] remplacent les renseignements personnels. -->\n\n${v.masque}\n`;
+        sortie = `<!-- Copie masquée par aliasqc ; les jetons comme [PERSONNE_1] remplacent les renseignements personnels. -->\n\n${v.masque}\n`;
       } else if (!estBinaire(readFileSync(chemin))) {
-        v = await voiler((await extraireDocument(chemin)).texte);
+        v = await masquer((await extraireDocument(chemin)).texte);
         sortie = v.masque;
       } else {
         rapport.statut = 'ignore';

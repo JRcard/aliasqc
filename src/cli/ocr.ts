@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-export const dossierOcr = (): string => process.env['VOILE_OCR'] ?? join(homedir(), '.voile', 'ocr');
+export const dossierOcr = (): string => process.env['ALIASQC_OCR'] ?? join(homedir(), '.aliasqc', 'ocr');
 
 /** Une image de moins de 2 000 pixels de large est agrandie ×2 : l'OCR lit mieux les petits caractères. */
 async function agrandir(image: Uint8Array): Promise<Buffer> {
@@ -39,7 +39,7 @@ export function chargerOcr() {
     mkdirSync(dossierOcr(), { recursive: true }); // tesseract.js ne crée pas le dossier de cache
     const worker = await createWorker('fra', 1, { cachePath: dossierOcr(), logger: () => {}, errorHandler: () => {} });
     // La page est lue comme un seul bloc et les espaces entre les mots sont gardées : les colonnes d'un
-    // tableau restent alignées, et une série d'espaces devient une tabulation (un vrai tableau pour voile).
+    // tableau restent alignées, et une série d'espaces devient une tabulation (un vrai tableau pour aliasqc).
     await worker.setParameters({ tessedit_pageseg_mode: '6' as never, preserve_interword_spaces: '1' });
     return {
       reconnaitre: async (image: Uint8Array) => enTableau((await worker.recognize(await agrandir(image))).data.text),

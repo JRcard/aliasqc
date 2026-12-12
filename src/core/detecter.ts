@@ -257,10 +257,10 @@ function pagesOcr(texte: string): Plage[] {
   return res;
 }
 
-/** Jetons déjà posés (« [PERSONNE_2] ») et en-tête des copies de voile : un texte voilé ne l'est pas deux fois. */
-const DEJA_VOILE = /\[[A-Z][A-Z0-9_]*_\d+\]|<!-- Copie voilée par voile[^\n]*?-->/g;
-const dejaVoile = (texte: string): Plage[] =>
-  [...texte.matchAll(DEJA_VOILE)].map((m) => ({ debut: m.index, fin: m.index + m[0].length }));
+/** Jetons déjà posés (« [PERSONNE_2] ») et en-tête des copies (aliasqc, et voile avant lui) : un texte masqué ne l'est pas deux fois. */
+const DEJA_MASQUE = /\[[A-Z][A-Z0-9_]*_\d+\]|<!-- Copie (?:masquée par aliasqc|voilée par voile)[^\n]*?-->/g;
+const dejaMasque = (texte: string): Plage[] =>
+  [...texte.matchAll(DEJA_MASQUE)].map((m) => ({ debut: m.index, fin: m.index + m[0].length }));
 
 /**
  * Trajets : les mots juste avant une distance (« TR - RIO TINTO 491 KM », « SHERBROOKE KRUGER 157 KM ») sont
@@ -436,7 +436,7 @@ export function detecter(texte: string, options: OptionsDetection | readonly Det
           texte,
           listeJamais.filter((j) => /[\s,]/.test(j)),
         ),
-        ...dejaVoile(texte),
+        ...dejaMasque(texte),
         ...lieuxDeTrajet(texte, cellules, personnes),
       ],
       texte.length,

@@ -8,7 +8,7 @@ import { after, describe, it } from 'node:test';
 import { ecrireCoffre, lireCoffre, modifierCoffre } from '../src/cli/coffre-fichier.ts';
 import { Coffre } from '../src/core/index.ts';
 
-const temp = mkdtempSync(join(tmpdir(), 'voile-coffre-'));
+const temp = mkdtempSync(join(tmpdir(), 'aliasqc-coffre-'));
 after(() => rmSync(temp, { recursive: true, force: true }));
 let n = 0;
 const nouveauChemin = () => join(temp, `cas${++n}`, 'coffre.json');

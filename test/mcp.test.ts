@@ -8,7 +8,7 @@ import { traiterMessage } from '../src/cli/mcp.ts';
 import { docx, pdf, xlsx } from './outils/documents.ts';
 
 const racine = join(import.meta.dirname, '..');
-const temp = mkdtempSync(join(tmpdir(), 'voile-mcp-'));
+const temp = mkdtempSync(join(tmpdir(), 'aliasqc-mcp-'));
 after(() => rmSync(temp, { recursive: true, force: true }));
 const options = { coffre: join(temp, 'coffre.json'), version: 'test', modele: false };
 
@@ -135,7 +135,7 @@ describe('MCP : ecrire', () => {
 });
 
 describe('MCP : bout en bout sur l’entrée standard', () => {
-  it('voile mcp répond ligne par ligne', () => {
+  it('aliasqc mcp répond ligne par ligne', () => {
     const messages = [
       {
         jsonrpc: '2.0',
@@ -168,25 +168,25 @@ describe('MCP : bout en bout sur l’entrée standard', () => {
       reponses.map((x) => x.id),
       [1, 2],
     );
-    assert.equal(reponses[0].result.serverInfo.name, 'voile');
+    assert.equal(reponses[0].result.serverInfo.name, 'aliasqc');
     assert.match(reponses[1].result.content[0].text, /\[NAS_1\]/);
   });
 });
 
-describe('MCP : fichiers internes de voile', () => {
-  it('ni lire, ni écrire, ni copier dans le coffre ou ~/.voile', async () => {
+describe('MCP : fichiers internes d’aliasqc', () => {
+  it('ni lire, ni écrire, ni copier dans le coffre ou ~/.aliasqc', async () => {
     writeFileSync(join(temp, 'source.txt'), 'NAS 046 454 286');
     await outil('lire', { chemin: join(temp, 'source.txt') }); // le coffre existe maintenant
     const lecture = await outil('lire', { chemin: options.coffre });
     assert.equal(lecture.erreur, true);
     assert.doesNotMatch(lecture.texte, /046/);
-    const dansVoile = join(homedir(), '.voile', 'essai-voile-test.txt');
-    const ecriture = await outil('ecrire', { chemin: dansVoile, contenu: '[NAS_1]' });
+    const dansAliasqc = join(homedir(), '.aliasqc', 'essai-masque-test.txt');
+    const ecriture = await outil('ecrire', { chemin: dansAliasqc, contenu: '[NAS_1]' });
     assert.equal(ecriture.erreur, true);
-    assert.equal(existsSync(dansVoile), false);
+    assert.equal(existsSync(dansAliasqc), false);
     assert.equal((await outil('ecrire', { chemin: `${options.coffre}.tmp`, contenu: 'x' })).erreur, true);
     assert.equal(
-      (await outil('copier', { chemin: join(temp, 'source.txt'), vers: join(homedir(), '.voile', 'copies') })).erreur,
+      (await outil('copier', { chemin: join(temp, 'source.txt'), vers: join(homedir(), '.aliasqc', 'copies') })).erreur,
       true,
     );
   });

@@ -1,5 +1,5 @@
 // Outil « tableau » : filtres, totaux et regroupements calculés sur le poste.
-// Claude ne reçoit que les résultats, avec les libellés voilés (mêmes jetons que « lire »).
+// Claude ne reçoit que les résultats, avec les libellés masqués (mêmes jetons que « lire »).
 import { leve, plier } from '../core/index.ts';
 import type { Coffre } from '../core/index.ts';
 import { lettreColonne } from './lecture.ts';
@@ -50,9 +50,9 @@ export function nombre(v: string): number {
 const formater = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, ''));
 
 interface Feuille {
-  /** Lignes d'origine et voilées, découpées en cellules. */
+  /** Lignes d'origine et masquées, découpées en cellules. */
   origine: string[][];
-  voile: string[][];
+  masquees: string[][];
   /** Numéro de ligne (dans la feuille, 1 = première) de chaque ligne de données. */
   numeros: number[];
   entetes: string[];
@@ -101,22 +101,22 @@ function feuille(source: string, masque: string, nom: string | undefined, ligneE
   const morceau = o.slice(debut, fin);
   const sep = morceau.some((l) => l.includes('\t')) ? '\t' : morceau.some((l) => l.includes(';')) ? ';' : ',';
   const lignes = morceau.map((l) => cellules(l, sep));
-  const lignesVoile = v.slice(debut, fin).map((l) => cellules(l, sep));
+  const lignesMasquees = v.slice(debut, fin).map((l) => cellules(l, sep));
   const h = ligneEntete !== undefined ? ligneEntete - 1 : lignes.findIndex(estEntete);
   if (h < 0 || h >= lignes.length) return 'Aucune ligne d’en-tête trouvée ; précise « ligne_entete ».';
 
   const res: Feuille = {
     origine: [],
-    voile: [],
+    masquees: [],
     numeros: [],
     entetes: lignes[h]!.map((c) => c.trim()),
     ligneEntete: h + 1,
   };
   for (let i = h + 1; i < lignes.length; i++) {
     if (lignes[i]!.every((c) => c.trim() === '')) continue;
-    if (lignesVoile[i]!.length !== lignes[i]!.length) continue; // ne devrait pas arriver : un jeton ne traverse pas une cellule
+    if (lignesMasquees[i]!.length !== lignes[i]!.length) continue; // ne devrait pas arriver : un jeton ne traverse pas une cellule
     res.origine.push(lignes[i]!);
-    res.voile.push(lignesVoile[i]!);
+    res.masquees.push(lignesMasquees[i]!);
     res.numeros.push(i + 1);
   }
   return res;
@@ -138,7 +138,7 @@ function colonne(f: Feuille, nom: string): number | string {
     .join(', ')}.`;
 }
 
-/** Calcule et met en forme le résultat (texte voilé seulement). */
+/** Calcule et met en forme le résultat (texte masqué seulement). */
 export function interrogerTableau(
   source: string,
   masque: string,
@@ -154,7 +154,7 @@ export function interrogerTableau(
     return r;
   };
   /** Une colonne qui contient des jetons : on n'y filtre que par jeton (sinon, on pourrait deviner un nom). */
-  const sensible = (i: number) => f.voile.some((l) => JETON.test(l[i] ?? ''));
+  const sensible = (i: number) => f.masquees.some((l) => JETON.test(l[i] ?? ''));
 
   try {
     // Filtres, évalués sur les vraies valeurs, sur le poste.
@@ -169,7 +169,7 @@ export function interrogerTableau(
         !(['=', '!='].includes(op) && JETON.test(brute) && brute.replace(/\[[A-Z][A-Z0-9_]*_\d+\]/g, '').trim() === '')
       ) {
         throw new Error(
-          `La colonne « ${f.entetes[i]} » contient des renseignements voilés : on n'y filtre qu'avec « = » ou « != » et un jeton (ex. [PERSONNE_12]), ou avec « vide » / « non_vide ».`,
+          `La colonne « ${f.entetes[i]} » contient des renseignements masqués : on n'y filtre qu'avec « = » ou « != » et un jeton (ex. [PERSONNE_12]), ou avec « vide » / « non_vide ».`,
         );
       }
       const valeur = leve(brute, coffre);
@@ -203,29 +203,29 @@ export function interrogerTableau(
       });
     }
 
-    const entete = `[voile] Tableau : en-tête à la ligne ${f.ligneEntete}, ${f.origine.length} ligne(s) de données, ${rangs.length} retenue(s).`;
+    const entete = `[aliasqc] Tableau : en-tête à la ligne ${f.ligneEntete}, ${f.origine.length} ligne(s) de données, ${rangs.length} retenue(s).`;
 
-    // Sans calcul : les lignes retenues, voilées.
+    // Sans calcul : les lignes retenues, masquées.
     if (!o.calculs || o.calculs.length === 0) {
       const cols = (o.colonnes ?? f.entetes)
         .map((c, k) => (o.colonnes ? col(c) : k))
         .filter((i) => (f.entetes[i] ?? '') !== '' || o.colonnes);
       const lignes = rangs
         .slice(0, limite)
-        .map((r) => [String(f.numeros[r]), ...cols.map((i) => f.voile[r]![i] ?? '')].join('\t'));
+        .map((r) => [String(f.numeros[r]), ...cols.map((i) => f.masquees[r]![i] ?? '')].join('\t'));
       const suite =
         rangs.length > limite
-          ? `\n[voile] ${rangs.length - limite} autre(s) ligne(s) ; augmente « limite » (max 500) ou ajoute des filtres.`
+          ? `\n[aliasqc] ${rangs.length - limite} autre(s) ligne(s) ; augmente « limite » (max 500) ou ajoute des filtres.`
           : '';
       return { texte: `${entete}\n\nLigne\t${cols.map((i) => f.entetes[i]).join('\t')}\n${lignes.join('\n')}${suite}` };
     }
 
-    // Avec calculs : regroupement par les vraies valeurs, libellés voilés.
+    // Avec calculs : regroupement par les vraies valeurs, libellés masqués.
     const groupes = (o.grouperPar ?? []).map(col);
     const parGroupe = new Map<string, { libelle: string[]; rangs: number[] }>();
     for (const r of rangs) {
       const k = groupes.map((i) => cle(f.origine[r]![i] ?? '')).join('\u0000');
-      const g = parGroupe.get(k) ?? { libelle: groupes.map((i) => f.voile[r]![i] ?? ''), rangs: [] };
+      const g = parGroupe.get(k) ?? { libelle: groupes.map((i) => f.masquees[r]![i] ?? ''), rangs: [] };
       g.rangs.push(r);
       parGroupe.set(k, g);
     }
@@ -258,7 +258,7 @@ export function interrogerTableau(
     });
     const suite =
       parGroupe.size > limite
-        ? `\n[voile] ${parGroupe.size - limite} autre(s) groupe(s) ; augmente « limite » ou ajoute des filtres.`
+        ? `\n[aliasqc] ${parGroupe.size - limite} autre(s) groupe(s) ; augmente « limite » ou ajoute des filtres.`
         : '';
     return {
       texte: `${entete}\n\n${[...groupes.map((i) => f.entetes[i]), ...titres].join('\t')}\n${lignes.join('\n')}${suite}`,

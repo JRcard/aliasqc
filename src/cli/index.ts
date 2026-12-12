@@ -17,37 +17,37 @@ import { lancerServeurMcp } from './mcp.ts';
 
 const VERSION: string = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
 
-const AIDE = `voile ${VERSION} — L'IA voit le texte, pas les personnes.
+const AIDE = `aliasqc ${VERSION} — L'IA voit le texte, pas les personnes.
 
 Utilisation :
-  voile scan  [fichier] [--json]     liste les renseignements trouvés et leur source (code 1 si trouvé)
-  voile pose  [fichier] [--coffre c] masque le texte, garde les vraies valeurs dans le coffre
-  voile leve  [fichier] [--coffre c] remet les vraies valeurs dans le texte
-  voile oublie          [--coffre c] supprime le coffre
-  voile copie <fichier|dossier> [--vers dossier] [--substituts] [--coffre c]
-                                     copies voilées (Excel et CSV au même format, PDF et Word en .md),
+  aliasqc scan  [fichier] [--json]     liste les renseignements trouvés et leur source (code 1 si trouvé)
+  aliasqc pose  [fichier] [--coffre c] masque le texte, garde les vraies valeurs dans le coffre
+  aliasqc leve  [fichier] [--coffre c] remet les vraies valeurs dans le texte
+  aliasqc oublie          [--coffre c] supprime le coffre
+  aliasqc copie <fichier|dossier> [--vers dossier] [--substituts] [--coffre c]
+                                     copies masquées (Excel et CSV au même format, PDF et Word en .md),
                                      par exemple pour un dépôt git ; les originaux ne sont jamais modifiés
-  voile modele                       télécharge ou vérifie le modèle des noms (110 Mo) et l'OCR français
-  voile coffre liste                 entrées du coffre (aperçus seulement)
-  voile coffre retirer <valeur|jeton> [--jamais]
+  aliasqc modele                       télécharge ou vérifie le modèle des noms (110 Mo) et l'OCR français
+  aliasqc coffre liste                 entrées du coffre (aperçus seulement)
+  aliasqc coffre retirer <valeur|jeton> [--jamais]
                                      retire une entrée ; --jamais : ne plus jamais la masquer
 
   --sans-modele    noms détectés par dictionnaire et règles seulement (rapide, sans téléchargement)
 
 Avec Claude Code :
-  voile installer    [--commande "voile"] [--reglages s] [--avec-hook] [--sans-mcp] [--sans-modele]
-                                     ajoute l'outil voile (MCP) ; --avec-hook : ajoute aussi le hook
+  aliasqc installer    [--commande "aliasqc"] [--reglages s] [--avec-hook] [--sans-mcp] [--sans-modele]
+                                     ajoute l'outil aliasqc (MCP) ; --avec-hook : ajoute aussi le hook
                                      qui bloque la lecture directe des documents et fichiers sensibles ;
                                      télécharge le modèle (sauf --sans-modele, retenu ensuite)
-  voile desinstaller [--reglages s] [--sans-mcp]
-                                     retire tout ce que voile a ajouté
-  voile mcp                          serveur MCP (lancé par Claude Code)
-  voile hook                         hook de lecture (lancé par Claude Code)
+  aliasqc desinstaller [--reglages s] [--sans-mcp]
+                                     retire tout ce qu’aliasqc a ajouté
+  aliasqc mcp                          serveur MCP (lancé par Claude Code)
+  aliasqc hook                         hook de lecture (lancé par Claude Code)
 
 Fichiers : texte, CSV, PDF (OCR si scanné), Word (.docx, .docm), Excel (.xlsx, .xlsm).
 Sans fichier, le texte est lu sur l'entrée standard.
-Mots jamais masqués comme nom ou entreprise : ~/.voile/jamais.txt (un par ligne).
-Coffre par défaut : ~/.voile/coffre.json (ou la variable VOILE_COFFRE).
+Mots jamais masqués comme nom ou entreprise : ~/.aliasqc/jamais.txt (un par ligne).
+Coffre par défaut : ~/.aliasqc/coffre.json (ou la variable ALIASQC_COFFRE).
 `;
 
 class ErreurUtilisateur extends Error {}
@@ -56,7 +56,7 @@ async function lireEntree(fichier: string | undefined): Promise<string> {
   if (fichier) {
     fichier = resoudreChemin(fichier);
     if (!existsSync(fichier)) throw new ErreurUtilisateur(`Fichier introuvable : ${fichier}`);
-    // PDF (avec OCR), Word, Excel : même extraction que l'outil voile de Claude.
+    // PDF (avec OCR), Word, Excel : même extraction que l'outil aliasqc de Claude.
     if (DOCUMENTS.has(extname(fichier).toLowerCase())) return (await extraireDocument(fichier)).texte;
     return readFileSync(fichier, 'utf8');
   }
@@ -130,7 +130,7 @@ async function preparerOcr(): Promise<void> {
   }
 }
 
-/** voile coffre liste | retirer <valeur|jeton> [--jamais] */
+/** aliasqc coffre liste | retirer <valeur|jeton> [--jamais] */
 function coffre(action: string | undefined, args: string[], chemin: string, jamais: boolean): number {
   const c = lireCoffre(chemin);
   if (action === 'liste') {
@@ -151,7 +151,7 @@ function coffre(action: string | undefined, args: string[], chemin: string, jama
     const cible = args.join(' ').trim();
     if (!cible)
       throw new ErreurUtilisateur(
-        'Indiquez la valeur ou le jeton à retirer, par exemple : voile coffre retirer "Date"',
+        'Indiquez la valeur ou le jeton à retirer, par exemple : aliasqc coffre retirer "Date"',
       );
     if (!c) throw new ErreurUtilisateur(`Aucun coffre à ${chemin}.`);
     const retirees = modifierCoffre(chemin, (coffre) => coffre.retirer(cible));
@@ -166,7 +166,7 @@ function coffre(action: string | undefined, args: string[], chemin: string, jama
     }
     return 0;
   }
-  throw new ErreurUtilisateur('Utilisation : voile coffre liste | voile coffre retirer <valeur|jeton> [--jamais]');
+  throw new ErreurUtilisateur('Utilisation : aliasqc coffre liste | aliasqc coffre retirer <valeur|jeton> [--jamais]');
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -221,13 +221,13 @@ async function main(argv: string[]): Promise<number> {
         pose(a.source, { coffre, supplementaires: a.supplementaires, jamais }),
       );
       process.stdout.write(resultat.texte);
-      process.stderr.write(`${resultat.entites.length} renseignement(s) voilé(s). Coffre : ${coffreChemin}\n`);
+      process.stderr.write(`${resultat.entites.length} renseignement(s) masqué(s). Coffre : ${coffreChemin}\n`);
       return 0;
     }
 
     case 'leve': {
       const coffre = lireCoffre(coffreChemin);
-      if (!coffre) throw new ErreurUtilisateur(`Aucun coffre à ${coffreChemin}. Lancez d’abord « voile pose ».`);
+      if (!coffre) throw new ErreurUtilisateur(`Aucun coffre à ${coffreChemin}. Lancez d’abord « aliasqc pose ».`);
       process.stdout.write(leve(await lireEntree(fichier), coffre));
       return 0;
     }
@@ -235,11 +235,11 @@ async function main(argv: string[]): Promise<number> {
     case 'copie': {
       if (!fichier)
         throw new ErreurUtilisateur(
-          'Indiquez le fichier ou le dossier à copier : voile copie documents/ --vers documents-voiles/',
+          'Indiquez le fichier ou le dossier à copier : aliasqc copie documents/ --vers documents-masques/',
         );
       const source = resoudreChemin(fichier);
       if (!existsSync(source)) throw new ErreurUtilisateur(`Introuvable : ${fichier}`);
-      const vers = values.vers ?? `${source.replace(/[\\/]+$/, '')}-voile`;
+      const vers = values.vers ?? `${source.replace(/[\\/]+$/, '')}-masque`;
       const { copier } = await import('./copie.ts');
       const rapports = await copier(source, {
         vers,
@@ -254,11 +254,11 @@ async function main(argv: string[]): Promise<number> {
           .join(', ');
         const etat =
           r.statut === 'copie'
-            ? `copié${types ? `  (${types})` : '  (rien à voiler)'}`
+            ? `copié${types ? `  (${types})` : '  (rien à masquer)'}`
             : r.statut === 'ignore'
               ? '— ignoré'
               : '✗ REFUSÉ';
-        // Noms voilés seulement : cette sortie peut être lue par une IA qui a lancé la commande.
+        // Noms masqués seulement : cette sortie peut être lue par une IA qui a lancé la commande.
         process.stdout.write(`${r.nom}  ${etat}${r.notes.length ? `\n    ${r.notes.join('\n    ')}` : ''}\n`);
       }
       const refuses = rapports.filter((r) => r.statut === 'refuse').length;
@@ -299,14 +299,14 @@ async function main(argv: string[]): Promise<number> {
         if (reponse.erreur) process.stderr.write(reponse.erreur + '\n');
         return reponse.code;
       } catch (err) {
-        process.stderr.write(`voile hook : ${err instanceof Error ? err.message : String(err)}\n`);
+        process.stderr.write(`aliasqc hook : ${err instanceof Error ? err.message : String(err)}\n`);
         return 1;
       }
 
     case 'installer': {
       const rapport = installer({
         reglages: cheminReglages(values.reglages),
-        commande: values.commande ?? 'voile',
+        commande: values.commande ?? 'aliasqc',
         mcp: !values['sans-mcp'],
         hook: values['avec-hook'] ?? false,
       });
@@ -324,12 +324,12 @@ async function main(argv: string[]): Promise<number> {
           await preparerOcr();
         } catch (err) {
           process.stderr.write(
-            `Modèle non téléchargé (${err instanceof Error ? err.message.split('\n')[0] : String(err)}).\nvoile fonctionne quand même (dictionnaire et règles). Réessayez plus tard : voile modele\n`,
+            `Modèle non téléchargé (${err instanceof Error ? err.message.split('\n')[0] : String(err)}).\naliasqc fonctionne quand même (dictionnaire et règles). Réessayez plus tard : aliasqc modele\n`,
           );
         }
       }
       if (rapport.aFaire) process.stderr.write(`\nEnregistrez le serveur MCP à la main :\n${rapport.aFaire}\n`);
-      process.stderr.write('\nRedémarrez Claude Code pour activer voile.\n');
+      process.stderr.write('\nRedémarrez Claude Code pour activer aliasqc.\n');
       return rapport.aFaire ? 1 : 0;
     }
 
@@ -352,7 +352,7 @@ main(process.argv.slice(2)).then(
   },
   (err: unknown) => {
     const message = err instanceof Error ? err.message : String(err);
-    process.stderr.write(`voile : ${message}\n`);
+    process.stderr.write(`aliasqc : ${message}\n`);
     process.exitCode = 2;
   },
 );

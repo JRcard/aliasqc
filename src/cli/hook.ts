@@ -6,16 +6,16 @@ import { resoudreChemin } from './chemins.ts';
 import { cheminCoffre } from './coffre-fichier.ts';
 import { DOCUMENTS, estBinaire } from './extraire.ts';
 import { lireJamais } from './jamais-fichier.ts';
-import { appartientAVoile, ressembleAUnCoffre } from './protection.ts';
+import { appartientAAliasqc, ressembleAUnCoffre } from './protection.ts';
 
 /** Nom complet de l'outil MCP vu par Claude Code. */
-export const OUTIL_LIRE = 'mcp__voile__lire';
+export const OUTIL_LIRE = 'mcp__aliasqc__lire';
 /** Outils surveillés par le hook (matcher de Claude Code). */
 export const OUTILS_SURVEILLES = 'Read|Grep|Bash';
 
 /**
  * Code source : on n'y cherche que les identifiants (NAS, courriel…), pas les noms. Sinon chaque prénom
- * dans un test ou un commentaire enverrait le fichier vers voile. Les fichiers de données (.json, .yaml,
+ * dans un test ou un commentaire enverrait le fichier vers aliasqc. Les fichiers de données (.json, .yaml,
  * .xml, .sql…) ne sont pas du code : un export de clients y met des noms.
  */
 const CODE = new Set(
@@ -87,7 +87,7 @@ const refuser = (raison: string): ReponseHook => ({
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'deny',
-      permissionDecisionReason: `voile : ${raison}`,
+      permissionDecisionReason: `aliasqc : ${raison}`,
     },
   },
 });
@@ -96,14 +96,14 @@ const rediriger = (raison: string) =>
     `${raison} Lis-le avec l'outil ${OUTIL_LIRE} : les renseignements personnels y seront remplacés par des jetons.`,
   );
 const INTERNE =
-  "fichier interne de voile (coffre ou réglages) : il contient les vraies valeurs que voile cache. Ne cherche pas à le lire, d'aucune façon.";
+  "fichier interne d’aliasqc (coffre ou réglages) : il contient les vraies valeurs qu’aliasqc cache. Ne cherche pas à le lire, d'aucune façon.";
 
 /** Décision pour un fichier que Claude veut lire (Read, Grep sur un fichier, cat…). Undefined : lecture permise. */
 function verifierFichier(demande: string): ReponseHook | undefined {
-  if (appartientAVoile(demande)) return refuser(INTERNE);
-  const chemin = resoudreChemin(demande); // même résolution des accents que l'outil voile
+  if (appartientAAliasqc(demande)) return refuser(INTERNE);
+  const chemin = resoudreChemin(demande); // même résolution des accents que l'outil aliasqc
   if (!existsSync(chemin)) return undefined;
-  if (appartientAVoile(chemin)) return refuser(INTERNE);
+  if (appartientAAliasqc(chemin)) return refuser(INTERNE);
   if (statSync(chemin).isDirectory()) return undefined;
   if (DOCUMENTS.has(extname(chemin).toLowerCase()))
     return rediriger(`« ${basename(chemin)} » est un document (PDF, Word ou Excel).`);
@@ -113,7 +113,7 @@ function verifierFichier(demande: string): ReponseHook | undefined {
   if (ressembleAUnCoffre(texte)) return refuser(INTERNE);
   const code = estCode(chemin) || estFichierClaude(chemin);
   const source = normaliser(texte);
-  const jamais = lireJamais(); // même liste que le CLI et l'outil voile
+  const jamais = lireJamais(); // même liste que le CLI et l'outil aliasqc
   const entites = detecter(source, code ? { detecteurs: detecteurs.IDENTIFIANTS, jamais } : { jamais }).filter(
     // dans le code, un nom tiré d'un courriel de test ne compte pas
     (e) => !(code && e.type === 'PERSONNE') && !estClaudeOutil(e, source),
@@ -137,19 +137,19 @@ function sousCommandes(commande: string): string[][] {
     .filter((mots) => mots.length > 0);
 }
 
-/** « voile leve », « node …/cli/index.ts leve » : affiche les vraies valeurs. */
-const LEVE = /(?:^|[\s;&|(])(?:voile(?:\.cmd|\.ps1)?|[^\s"']*cli[\\/]index\.[jt]s)["']?\s+leve\b/i;
-/** Un chemin qui passe par le dossier ~/.voile (« ~/.voile/coffre.json », « %USERPROFILE%\.voile »). */
-const DOSSIER_VOILE = /(?:^|[\s"'=:(\\/])\.voile(?:[\\/"'\s]|$)/i;
+/** « aliasqc leve », « node …/cli/index.ts leve » : affiche les vraies valeurs. */
+const LEVE = /(?:^|[\s;&|(])(?:aliasqc(?:\.cmd|\.ps1)?|[^\s"']*cli[\\/]index\.[jt]s)["']?\s+leve\b/i;
+/** Un chemin qui passe par le dossier ~/.aliasqc (« ~/.aliasqc/coffre.json », « %USERPROFILE%\.aliasqc »). */
+const DOSSIER_ALIASQC = /(?:^|[\s"'=:(\\/])\.aliasqc(?:[\\/"'\s]|$)/i;
 
 function verifierCommande(commande: string, cwd: string | undefined): ReponseHook | undefined {
-  if (DOSSIER_VOILE.test(commande)) return refuser(INTERNE);
+  if (DOSSIER_ALIASQC.test(commande)) return refuser(INTERNE);
   const coffre = cheminCoffre();
   const variantes = [coffre, coffre.replace(/\\/g, '/')].map((c) => c.toLowerCase());
   if (variantes.some((c) => commande.toLowerCase().includes(c))) return refuser(INTERNE);
   if (LEVE.test(commande)) {
     return refuser(
-      "« voile leve » affiche les vraies valeurs. Pour produire un fichier avec les vraies valeurs, utilise l'outil mcp__voile__ecrire : elles y sont remises sans que tu les voies.",
+      "« aliasqc leve » affiche les vraies valeurs. Pour produire un fichier avec les vraies valeurs, utilise l'outil mcp__aliasqc__ecrire : elles y sont remises sans que tu les voies.",
     );
   }
   for (const [programme = '', ...args] of sousCommandes(commande)) {
@@ -174,14 +174,14 @@ function verifierCommande(commande: string, cwd: string | undefined): ReponseHoo
 
 /**
  * Hook PreToolUse sur Read, Grep et Bash : refuse la lecture directe des documents et des fichiers sensibles
- * (Claude est renvoyé vers l'outil voile), et de tout fichier interne de voile. Le reste passe normalement.
+ * (Claude est renvoyé vers l'outil aliasqc), et de tout fichier interne d’aliasqc. Le reste passe normalement.
  */
 export function traiterEvenement(brut: string): ReponseHook {
   let ev: EvenementHook;
   try {
     ev = JSON.parse(brut) as EvenementHook;
   } catch {
-    return { code: 1, erreur: 'voile hook : entrée JSON illisible, rien n’a été vérifié.' };
+    return { code: 1, erreur: 'aliasqc hook : entrée JSON illisible, rien n’a été vérifié.' };
   }
   if (ev.hook_event_name !== 'PreToolUse') return { code: 0 };
   const entree = ev.tool_input ?? {};

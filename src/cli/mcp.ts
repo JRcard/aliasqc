@@ -9,33 +9,33 @@ import { cheminCoffre, lireCoffre, modifierCoffre } from './coffre-fichier.ts';
 import { modeleActif } from './config.ts';
 import { DOCUMENTS, extraireDocument } from './extraire.ts';
 import { extraire } from './lecture.ts';
-import { appartientAVoile } from './protection.ts';
+import { appartientAAliasqc } from './protection.ts';
 import { valider, type Schema } from './schema.ts';
 import { avecAnnulation, etape, verifier, type Suivi } from './suivi.ts';
 import { interrogerTableau } from './tableau.ts';
 import { normaliser } from '../core/index.ts';
 
-const INSTRUCTIONS = `voile protège les renseignements personnels et confidentiels (noms de personnes et d'entreprises, matricules, NAS, RAMQ, courriels, téléphones, codes postaux, cartes de crédit).
-- Pour lire un document de client ou d'entreprise (PDF, Word, Excel, CSV, texte), utilise toujours l'outil « lire » de voile plutôt que Read ou une commande shell.
+const INSTRUCTIONS = `aliasqc protège les renseignements personnels et confidentiels (noms de personnes et d'entreprises, matricules, NAS, RAMQ, courriels, téléphones, codes postaux, cartes de crédit).
+- Pour lire un document de client ou d'entreprise (PDF, Word, Excel, CSV, texte), utilise toujours l'outil « lire » d’aliasqc plutôt que Read ou une commande shell.
 - Gros fichier : utilise les options feuille, pages, ligne_debut et ligne_fin de « lire » ; la réponse indique la suite si elle est coupée. Option coordonnees pour citer une cellule Excel.
 - Pour des totaux, des comptes ou des filtres sur un tableau, utilise l'outil « tableau » plutôt que de tout lire.
-- Pour produire des versions sans renseignements personnels de documents (par exemple pour les garder dans un dépôt git à la place des originaux), utilise l'outil « copier » : Excel et CSV gardent leur format (feuilles, formules, mise en forme), PDF et Word deviennent des .md voilés. Ne réécris pas les fichiers toi-même.
+- Pour produire des versions sans renseignements personnels de documents (par exemple pour les garder dans un dépôt git à la place des originaux), utilise l'outil « copier » : Excel et CSV gardent leur format (feuilles, formules, mise en forme), PDF et Word deviennent des .md masqués. Ne réécris pas les fichiers toi-même.
 - Si « lire » échoue sur un PDF scanné, ne le lis pas autrement (pas de Read, pas d'image) : explique-le à l'utilisateur.
 - Le texte reçu contient des jetons comme [PERSONNE_1], [ORGANISATION_2] ou [NAS_1] à la place des vraies valeurs. Garde-les exactement tels quels, ne les invente pas, ne les modifie pas.
 - [NOM_PERSONNE_1] est le nom de famille seul de [PERSONNE_1], et [PRENOM_PERSONNE_1] son prénom seul : c'est la même personne. Deux jetons [PERSONNE_n] différents peuvent quand même désigner la même personne (nom écrit seul, ou dans un autre document).
-- Pour produire un fichier à partir de ces données, utilise l'outil « ecrire » de voile : il remet les vraies valeurs sur le poste de l'utilisateur, sans que tu les voies.
-- Ne cherche jamais à lire le coffre de voile ni le dossier ~/.voile, et ne lance pas « voile leve » : ils contiennent ou affichent les vraies valeurs.`;
+- Pour produire un fichier à partir de ces données, utilise l'outil « ecrire » d’aliasqc : il remet les vraies valeurs sur le poste de l'utilisateur, sans que tu les voies.
+- Ne cherche jamais à lire le coffre d’aliasqc ni le dossier ~/.aliasqc, et ne lance pas « aliasqc leve » : ils contiennent ou affichent les vraies valeurs.`;
 
 /**
  * Annotations MCP : indices pour le client (Claude Code), qui s'en sert pour décider quoi faire confirmer.
  * « lire » et « tableau » ne modifient aucun fichier de l'utilisateur ; ils complètent seulement le coffre
- * interne de voile (attribution des jetons), ce qui ne change rien à ce que l'utilisateur voit.
+ * interne d’aliasqc (attribution des jetons), ce qui ne change rien à ce que l'utilisateur voit.
  */
 const LECTURE = { readOnlyHint: true, idempotentHint: true, openWorldHint: false };
 /** Écrit des fichiers, et peut en remplacer un qui existe déjà (même chemin). */
 const ECRITURE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
 
-/** Un outil MCP de voile, tel qu'annoncé par tools/list. */
+/** Un outil MCP d’aliasqc, tel qu'annoncé par tools/list. */
 interface Outil {
   name: string;
   title: string;
@@ -47,8 +47,8 @@ interface Outil {
 export const OUTILS: Outil[] = [
   {
     name: 'lire',
-    title: 'Lire un document (voilé)',
-    annotations: { title: 'Lire un document (voilé)', ...LECTURE },
+    title: 'Lire un document (masqué)',
+    annotations: { title: 'Lire un document (masqué)', ...LECTURE },
     description:
       "Lit un fichier (PDF, y compris scanné grâce à l'OCR local ; Word .docx .docm ; Excel .xlsx .xlsm ; CSV ; texte) et renvoie son contenu avec les renseignements personnels et confidentiels remplacés par des jetons comme [PERSONNE_1]. Les gros fichiers se lisent par morceaux.",
     inputSchema: {
@@ -78,10 +78,10 @@ export const OUTILS: Outil[] = [
   },
   {
     name: 'tableau',
-    title: 'Calculer sur un tableau (voilé)',
-    annotations: { title: 'Calculer sur un tableau (voilé)', ...LECTURE },
+    title: 'Calculer sur un tableau (masqué)',
+    annotations: { title: 'Calculer sur un tableau (masqué)', ...LECTURE },
     description:
-      'Calcule sur un tableau (Excel, CSV) sans tout lire : filtres, totaux, comptes, moyennes, regroupements. Le calcul se fait sur le poste avec les vraies valeurs ; tu ne reçois que le résultat, libellés voilés. Sans « calculs », renvoie les lignes filtrées. Dans une colonne de noms (jetons), on ne filtre que par jeton.',
+      'Calcule sur un tableau (Excel, CSV) sans tout lire : filtres, totaux, comptes, moyennes, regroupements. Le calcul se fait sur le poste avec les vraies valeurs ; tu ne reçois que le résultat, libellés masqués. Sans « calculs », renvoie les lignes filtrées. Dans une colonne de noms (jetons), on ne filtre que par jeton.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -133,17 +133,17 @@ export const OUTILS: Outil[] = [
   },
   {
     name: 'copier',
-    title: 'Faire des copies voilées',
-    annotations: { title: 'Faire des copies voilées', ...ECRITURE },
+    title: 'Faire des copies masquées',
+    annotations: { title: 'Faire des copies masquées', ...ECRITURE },
     description:
-      "Produit des copies voilées d'un fichier ou d'un dossier, dans un autre dossier : Excel (.xlsx, .xlsm) et CSV gardent leur format (feuilles, nombres, dates, formules, mise en forme ; seules les cellules sensibles changent), PDF et Word deviennent des .md voilés, les noms de fichiers sont voilés aussi. Les originaux ne sont jamais modifiés. À utiliser pour remplacer des documents par des versions sans renseignements personnels (dépôt git, partage). Renvoie un rapport (noms voilés seulement).",
+      "Produit des copies masquées d'un fichier ou d'un dossier, dans un autre dossier : Excel (.xlsx, .xlsm) et CSV gardent leur format (feuilles, nombres, dates, formules, mise en forme ; seules les cellules sensibles changent), PDF et Word deviennent des .md masqués, les noms de fichiers sont masqués aussi. Les originaux ne sont jamais modifiés. À utiliser pour remplacer des documents par des versions sans renseignements personnels (dépôt git, partage). Renvoie un rapport (noms masqués seulement).",
     inputSchema: {
       type: 'object',
       properties: {
         chemin: { type: 'string', description: 'Fichier ou dossier source.' },
         vers: {
           type: 'string',
-          description: 'Dossier de sortie (différent du dossier source). Par défaut : <source>-voile.',
+          description: 'Dossier de sortie (différent du dossier source). Par défaut : <source>-masque.',
         },
         substituts: {
           type: 'boolean',
@@ -164,7 +164,7 @@ export const OUTILS: Outil[] = [
       type: 'object',
       properties: {
         chemin: { type: 'string', description: 'Chemin du fichier à créer ou remplacer.' },
-        contenu: { type: 'string', description: 'Contenu avec les jetons voile.' },
+        contenu: { type: 'string', description: 'Contenu avec les jetons aliasqc.' },
       },
       required: ['chemin', 'contenu'],
       additionalProperties: false,
@@ -205,7 +205,7 @@ interface Lecture {
 const cache = new Map<string, { cle: string; lecture: Lecture }>();
 
 /**
- * Limites du cache (texte d'origine et texte voilé de chaque document, en mémoire seulement) : au-delà, le
+ * Limites du cache (texte d'origine et texte masqué de chaque document, en mémoire seulement) : au-delà, le
  * document lu le moins récemment en sort. Le dernier lu reste toujours, même gros : on le lit par morceaux.
  */
 export const LIMITES_CACHE = { documents: 32, caracteres: 40_000_000 };
@@ -243,7 +243,7 @@ interface LectureEnCours {
 }
 const enCours = new Map<string, LectureEnCours>();
 
-async function lireVoile(
+async function lireMasque(
   chemin: string,
   cheminC: string,
   options: OptionsServeur,
@@ -276,7 +276,7 @@ async function lireVoile(
       const a = await analyser(doc.texte, options.modele ?? modeleActif(), interne);
       await etape(interne, 'Attribution des jetons');
       // L'extraction, l'OCR et le modèle tournent en parallèle ; seule l'attribution des jetons se fait sous le
-      // verrou du coffre (partagé avec les autres processus voile), sur le coffre relu du disque.
+      // verrou du coffre (partagé avec les autres processus aliasqc), sur le coffre relu du disque.
       const jamais = lireJamais();
       const r = modifierCoffre(cheminC, (coffre) =>
         pose(a.source, { coffre, supplementaires: a.supplementaires, jamais }),
@@ -323,11 +323,11 @@ async function appelerOutil(
   const chemin = brut === undefined ? undefined : nom === 'ecrire' ? resoudreDestination(brut) : resoudreChemin(brut);
   if (!chemin) return texte('Paramètre « chemin » manquant.', true);
   // Le coffre et les réglages contiennent les vraies valeurs : aucun outil ne les lit ni ne les écrit.
-  if (appartientAVoile(chemin, [cheminC]))
-    return texte('voile : fichier interne de voile (coffre ou réglages), ni lu ni écrit par ces outils.', true);
+  if (appartientAAliasqc(chemin, [cheminC]))
+    return texte('aliasqc : fichier interne d’aliasqc (coffre ou réglages), ni lu ni écrit par ces outils.', true);
 
   if (nom === 'lire') {
-    const r = await lireVoile(chemin, cheminC, options, suivi);
+    const r = await lireMasque(chemin, cheminC, options, suivi);
     const morceau = extraire(r.texte, {
       ...(typeof args['feuille'] === 'string' ? { feuille: args['feuille'] } : {}),
       ...(typeof args['ligne_debut'] === 'number' ? { ligneDebut: args['ligne_debut'] } : {}),
@@ -339,22 +339,22 @@ async function appelerOutil(
       ...(args['inclure_vides'] === true ? { inclureVides: true } : {}),
       ...(r.rangees ? { rangees: r.rangees } : {}),
     });
-    if (morceau.erreur) return texte(`voile : ${morceau.erreur}`, true);
+    if (morceau.erreur) return texte(`aliasqc : ${morceau.erreur}`, true);
     const entete = [
       r.nbEntites > 0
-        ? `[voile] ${r.nbEntites} renseignement(s) remplacé(s) par des jetons dans le document. Garde les jetons tels quels ; utilise l'outil ecrire de voile pour produire un fichier avec les vraies valeurs.`
-        : '[voile] Aucun renseignement personnel détecté.',
+        ? `[aliasqc] ${r.nbEntites} renseignement(s) remplacé(s) par des jetons dans le document. Garde les jetons tels quels ; utilise l'outil ecrire d’aliasqc pour produire un fichier avec les vraies valeurs.`
+        : '[aliasqc] Aucun renseignement personnel détecté.',
       ...(r.pagesOcr.length > 0
-        ? [`[voile] Page(s) ${r.pagesOcr.join(', ')} lue(s) par OCR : vérifie les chiffres, l'OCR peut se tromper.`]
+        ? [`[aliasqc] Page(s) ${r.pagesOcr.join(', ')} lue(s) par OCR : vérifie les chiffres, l'OCR peut se tromper.`]
         : []),
-      ...(r.avertissement ? [`[voile] Attention : ${r.avertissement}. Des noms peuvent rester visibles.`] : []),
-      ...morceau.notes.map((n) => `[voile] ${n}`),
+      ...(r.avertissement ? [`[aliasqc] Attention : ${r.avertissement}. Des noms peuvent rester visibles.`] : []),
+      ...morceau.notes.map((n) => `[aliasqc] ${n}`),
     ].join('\n');
     return texte(`${entete}\n\n${morceau.texte}`);
   }
 
   if (nom === 'tableau') {
-    const r = await lireVoile(chemin, cheminC, options, suivi);
+    const r = await lireMasque(chemin, cheminC, options, suivi);
     const liste = <T>(v: unknown) => (Array.isArray(v) ? (v as T[]) : undefined);
     const resultat = interrogerTableau(r.source, r.texte, lireCoffre(cheminC) ?? new Coffre(), {
       ...(typeof args['feuille'] === 'string' ? { feuille: args['feuille'] } : {}),
@@ -365,15 +365,15 @@ async function appelerOutil(
       ...(typeof args['ligne_entete'] === 'number' ? { ligneEntete: args['ligne_entete'] } : {}),
       ...(typeof args['limite'] === 'number' ? { limite: args['limite'] } : {}),
     });
-    return resultat.erreur ? texte(`voile : ${resultat.erreur}`, true) : texte(resultat.texte);
+    return resultat.erreur ? texte(`aliasqc : ${resultat.erreur}`, true) : texte(resultat.texte);
   }
 
   if (nom === 'copier') {
     const { copier } = await import('./copie.ts');
     const vers =
-      typeof args['vers'] === 'string' ? resoudreDestination(args['vers']) : `${chemin.replace(/[\\/]+$/, '')}-voile`;
-    if (appartientAVoile(vers, [cheminC]))
-      return texte('voile : le dossier de sortie ne peut pas être dans le dossier interne de voile.', true);
+      typeof args['vers'] === 'string' ? resoudreDestination(args['vers']) : `${chemin.replace(/[\\/]+$/, '')}-masque`;
+    if (appartientAAliasqc(vers, [cheminC]))
+      return texte('aliasqc : le dossier de sortie ne peut pas être dans le dossier interne d’aliasqc.', true);
     const rapports = await copier(chemin, {
       vers,
       avecCoffre: (travail) => modifierCoffre(cheminC, travail),
@@ -388,7 +388,7 @@ async function appelerOutil(
         .join(', ');
       const etat =
         r.statut === 'copie'
-          ? `copié${types ? ` (${types})` : ' (rien à voiler)'}`
+          ? `copié${types ? ` (${types})` : ' (rien à masquer)'}`
           : r.statut === 'ignore'
             ? 'ignoré'
             : 'REFUSÉ';
@@ -396,7 +396,7 @@ async function appelerOutil(
     });
     const refuses = rapports.filter((r) => r.statut === 'refuse').length;
     return texte(
-      `[voile] Copies voilées dans ${vers}\n${lignes.join('\n')}\n\n` +
+      `[aliasqc] Copies masquées dans ${vers}\n${lignes.join('\n')}\n\n` +
         `${rapports.filter((r) => r.statut === 'copie').length} copié(s), ${rapports.filter((r) => r.statut === 'ignore').length} ignoré(s), ${refuses} refusé(s). ` +
         "Les originaux n'ont pas été modifiés. Rappelle à l'utilisateur de relire les copies avant de les commiter, et que les originaux déjà commités restent dans l'historique git.",
       refuses > 0 && refuses === rapports.length,
@@ -427,7 +427,7 @@ async function appelerOutil(
 
 // ── Protocole ─────────────────────────────────────────────────────────────────
 //
-// voile parle les deux époques de MCP (serveur « dual-era » au sens de la spécification) :
+// aliasqc parle les deux époques de MCP (serveur « dual-era » au sens de la spécification) :
 // - moderne (2026-07-28 et après) : sans état, chaque requête porte sa version et les capacités du client
 //   dans _meta ; server/discover annonce les versions prises en charge ;
 // - ancienne (2025-11-25 et avant) : poignée de main initialize, puis requêtes sans _meta.
@@ -469,7 +469,7 @@ export async function traiterMessage(
     }
     return undefined;
   }
-  const identite = { name: 'voile', version: options.version };
+  const identite = { name: 'aliasqc', version: options.version };
   const meta = estObjet(msg.params?.['_meta']) ? msg.params['_meta'] : undefined;
   const version = meta?.[META_VERSION];
   const moderne = version !== undefined;
@@ -546,7 +546,7 @@ export async function traiterMessage(
         const acceptes = Object.keys(outil.inputSchema.properties).join(', ');
         return repondre(
           texte(
-            `voile : paramètres invalides pour « ${nom} » : ${erreurs.join(' ; ')}. Paramètres acceptés : ${acceptes}.`,
+            `aliasqc : paramètres invalides pour « ${nom} » : ${erreurs.join(' ; ')}. Paramètres acceptés : ${acceptes}.`,
             true,
           ),
         );
@@ -578,7 +578,7 @@ export async function traiterMessage(
         return controleur.signal.aborted ? undefined : repondre(resultat);
       } catch (err) {
         if (controleur.signal.aborted) return undefined; // annulée : plus aucun message pour cette requête
-        return repondre(texte(`voile : ${err instanceof Error ? err.message : String(err)}`, true));
+        return repondre(texte(`aliasqc : ${err instanceof Error ? err.message : String(err)}`, true));
       } finally {
         fini = true;
         appelsEnCours.delete(cle);

@@ -13,7 +13,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     env:
-      VOILE_MODELE: '0' # pas de téléchargement du modèle des noms dans la CI
+      ALIASQC_MODELE: '0' # pas de téléchargement du modèle des noms dans la CI
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

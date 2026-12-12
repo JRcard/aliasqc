@@ -82,7 +82,7 @@ export function xlsx(feuille: string, lignes: string[][]): Buffer {
 
 /**
  * Classeur plus réaliste : textes partagés (comme Excel), styles, auteur, commentaire,
- * et une partie supplémentaire au choix (pour tester le filet de sécurité de « voile copie »).
+ * et une partie supplémentaire au choix (pour tester le filet de sécurité de « aliasqc copie »).
  */
 export function xlsxComplet(o: {
   feuilles: { nom: string; lignes: (string | number)[][] }[];

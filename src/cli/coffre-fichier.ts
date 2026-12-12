@@ -18,7 +18,7 @@ import { dirname, join } from 'node:path';
 import { Coffre } from '../core/index.ts';
 
 export function cheminCoffre(option?: string): string {
-  return option ?? process.env['VOILE_COFFRE'] ?? join(homedir(), '.voile', 'coffre.json');
+  return option ?? process.env['ALIASQC_COFFRE'] ?? join(homedir(), '.aliasqc', 'coffre.json');
 }
 
 /** Lecture seule. Le fichier est toujours complet : il n'est jamais écrit sur place (voir ecrireCoffre). */
@@ -100,7 +100,7 @@ function verrouAbandonne(verrou: string): boolean {
 
 /**
  * Exécute `travail` en tenant le verrou du coffre (fichier « coffre.json.verrou », créé de façon exclusive).
- * Partagé entre processus : deux sessions Claude Code, ou la commande voile pendant que le serveur MCP tourne.
+ * Partagé entre processus : deux sessions Claude Code, ou la commande aliasqc pendant que le serveur MCP tourne.
  */
 export function avecVerrou<T>(chemin: string, travail: () => T): T {
   const verrou = `${chemin}.verrou`;
@@ -128,7 +128,7 @@ export function avecVerrou<T>(chemin: string, travail: () => T): T {
       }
       if (Date.now() - debut > ATTENTE_MAX) {
         throw new Error(
-          `coffre occupé par un autre processus depuis plus de ${ATTENTE_MAX / 1000} s (${verrou}, ${code(err)}). Si aucune commande voile ne tourne, supprimez ce fichier.`,
+          `coffre occupé par un autre processus depuis plus de ${ATTENTE_MAX / 1000} s (${verrou}, ${code(err)}). Si aucune commande aliasqc ne tourne, supprimez ce fichier.`,
         );
       }
       pause(Math.min(10 * (essai + 1), 200));

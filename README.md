@@ -1,15 +1,17 @@
-# voile
+# aliasqc
 
 **L'IA voit le texte, pas les personnes.**
 
-`voile` remplace les renseignements personnels par des jetons avant d'envoyer un texte à une IA, puis remet les vraies valeurs dans la réponse. La correspondance reste sur votre poste.
+`aliasqc` remplace les renseignements personnels par des jetons avant d'envoyer un texte à une IA, puis remet les vraies valeurs dans la réponse. La correspondance reste sur votre poste.
+
+> aliasqc est dérivé de [voile](https://git.hyko.cx/hykocx/voile), de hykocx (licence MIT), à partir de son commit `8413191`. Ce qui a changé depuis : [CHANGELOG.md](CHANGELOG.md).
 
 ```
 Son NAS est le 046 454 286, courriel julie@exemple.ca.
-        ↓ voile pose
+        ↓ aliasqc pose
 Son NAS est le [NAS_1], courriel [COURRIEL_1].
         ↓ (l'IA travaille)
-        ↓ voile leve
+        ↓ aliasqc leve
 Son NAS est le 046 454 286, courriel julie@exemple.ca.
 ```
 
@@ -17,26 +19,26 @@ Pensé pour le Québec : noms de personnes et d'entreprises, adresses, matricule
 
 ## Installation
 
-Il faut Git et Node.js 22.18 ou plus récent. voile s'installe sur votre poste à partir de ce dépôt.
+Il faut Git et Node.js 22.18 ou plus récent. aliasqc s'installe sur votre poste à partir de ce dépôt.
 
-Avec Claude Code : clonez le dépôt, ouvrez le dossier dans Claude Code et demandez « installe voile ». Claude suit les étapes ci-dessous.
+Avec Claude Code : clonez le dépôt, ouvrez le dossier dans Claude Code et demandez « installe aliasqc ». Claude suit les étapes ci-dessous.
 
 À la main :
 
 ```
 git clone <adresse de ce dépôt>
-cd voile
+cd aliasqc
 npm install
 npm run build
 npm install -g .
 ```
 
-La commande `voile` est maintenant disponible partout. Elle pointe vers ce dossier : gardez-le à sa place.
+La commande `aliasqc` est maintenant disponible partout. Elle pointe vers ce dossier : gardez-le à sa place.
 
-Pour que Claude Code lise vos documents à travers voile, lancez ensuite cette commande, puis redémarrez Claude Code (voir [Avec Claude Code](#avec-claude-code)) :
+Pour que Claude Code lise vos documents à travers aliasqc, lancez ensuite cette commande, puis redémarrez Claude Code (voir [Avec Claude Code](#avec-claude-code)) :
 
 ```
-voile installer
+aliasqc installer
 ```
 
 Mettre à jour :
@@ -49,103 +51,103 @@ npm run build
 
 ## Utilisation
 
-Lister ce qui serait voilé (les valeurs ne sont jamais affichées en entier) :
+Lister ce qui serait masqué (les valeurs ne sont jamais affichées en entier) :
 
 ```
-voile scan courriel.txt
+aliasqc scan courriel.txt
 ```
 
 Masquer un texte avant de le coller dans une IA :
 
 ```
-voile pose courriel.txt > masque.txt
+aliasqc pose courriel.txt > masque.txt
 ```
 
 Remettre les vraies valeurs dans la réponse de l'IA :
 
 ```
-voile leve reponse.txt
+aliasqc leve reponse.txt
 ```
 
 Supprimer le coffre quand vous avez fini :
 
 ```
-voile oublie
+aliasqc oublie
 ```
 
-Sans fichier, `voile` lit l'entrée standard, ce qui permet de l'enchaîner avec d'autres commandes :
+Sans fichier, `aliasqc` lit l'entrée standard, ce qui permet de l'enchaîner avec d'autres commandes :
 
 ```
-cat courriel.txt | voile pose | voile leve
+cat courriel.txt | aliasqc pose | aliasqc leve
 ```
 
-`voile scan` sort avec le code 1 s'il trouve quelque chose, ce qui permet de l'utiliser dans un script, un hook ou la CI. Ajoutez `--json` pour une sortie lisible par une machine. Chaque ligne indique aussi la source de la détection (`colonne`, `civilite`, `prenom-nom`, `modele`, `propagation`…) et si la valeur sera reconnue dans les documents suivants : c'est la façon de comprendre un faux positif sans voir la valeur. `voile coffre liste` donne la même source pour chaque entrée du coffre.
+`aliasqc scan` sort avec le code 1 s'il trouve quelque chose, ce qui permet de l'utiliser dans un script, un hook ou la CI. Ajoutez `--json` pour une sortie lisible par une machine. Chaque ligne indique aussi la source de la détection (`colonne`, `civilite`, `prenom-nom`, `modele`, `propagation`…) et si la valeur sera reconnue dans les documents suivants : c'est la façon de comprendre un faux positif sans voir la valeur. `aliasqc coffre liste` donne la même source pour chaque entrée du coffre.
 
 ## Avec Claude Code
 
-Claude lit vos documents à travers voile, sans que vous ayez rien à faire :
+Claude lit vos documents à travers aliasqc, sans que vous ayez rien à faire :
 
 ```
-voile installer
+aliasqc installer
 ```
 
 Redémarrez ensuite Claude Code. L'installation ajoute :
 
-- **Un outil MCP `voile`** avec quatre actions :
-  - `lire` : ouvre un fichier (PDF, y compris scanné, Word `.docx` `.docm`, Excel `.xlsx` `.xlsm`, CSV, texte) et ne donne à Claude que la version voilée. Les gros fichiers se lisent par morceaux : options `feuille`, `pages` (PDF, « 10-20 »), `ligne_debut`, `ligne_fin`. Une réponse trop longue est coupée avec l'indication de la suite. Les lignes Excel vides ou à zéro sont omises (option `inclure_vides`), et l'option `coordonnees` affiche le numéro de ligne Excel et la lettre des colonnes, pour citer une cellule. La détection se fait toujours sur le document entier : les jetons restent les mêmes d'un morceau à l'autre ;
-  - `tableau` : calcule sur un tableau sans le lire en entier (filtres, sommes, comptes, moyennes, min, max, regroupements). Le calcul se fait sur votre poste avec les vraies valeurs ; Claude ne reçoit que le résultat, libellés voilés. Dans une colonne de noms, on ne filtre que par jeton (`= [PERSONNE_12]`) : impossible de deviner un nom en essayant des filtres ;
-  - `copier` : produit des copies voilées d'un fichier ou d'un dossier (voir [Copies voilées](#copies-voilées-pour-un-dépôt-git)) ;
+- **Un outil MCP `aliasqc`** avec quatre actions :
+  - `lire` : ouvre un fichier (PDF, y compris scanné, Word `.docx` `.docm`, Excel `.xlsx` `.xlsm`, CSV, texte) et ne donne à Claude que la version masquée. Les gros fichiers se lisent par morceaux : options `feuille`, `pages` (PDF, « 10-20 »), `ligne_debut`, `ligne_fin`. Une réponse trop longue est coupée avec l'indication de la suite. Les lignes Excel vides ou à zéro sont omises (option `inclure_vides`), et l'option `coordonnees` affiche le numéro de ligne Excel et la lettre des colonnes, pour citer une cellule. La détection se fait toujours sur le document entier : les jetons restent les mêmes d'un morceau à l'autre ;
+  - `tableau` : calcule sur un tableau sans le lire en entier (filtres, sommes, comptes, moyennes, min, max, regroupements). Le calcul se fait sur votre poste avec les vraies valeurs ; Claude ne reçoit que le résultat, libellés masqués. Dans une colonne de noms, on ne filtre que par jeton (`= [PERSONNE_12]`) : impossible de deviner un nom en essayant des filtres ;
+  - `copier` : produit des copies masquées d'un fichier ou d'un dossier (voir [Copies masquées](#copies-masquées-pour-un-dépôt-git)) ;
   - `ecrire` : écrit un fichier texte en remettant les vraies valeurs sur votre poste. Claude ne les voit jamais.
-- **La permission** d'utiliser `lire` sans confirmation (la version voilée ne montre rien de sensible). `ecrire` demande toujours votre accord.
-- **Des règles de refus** que Claude Code applique lui-même : `Read(~/.voile/**)`, `Edit(~/.voile/**)` et `Bash(voile leve)`. Claude ne peut ni lire le coffre avec ses outils de fichiers, ni lancer `voile leve`, qui affiche les vraies valeurs. Les outils de voile refusent aussi de lire ou d'écrire le coffre et le dossier `~/.voile`.
+- **La permission** d'utiliser `lire` sans confirmation (la version masquée ne montre rien de sensible). `ecrire` demande toujours votre accord.
+- **Des règles de refus** que Claude Code applique lui-même : `Read(~/.aliasqc/**)`, `Edit(~/.aliasqc/**)` et `Bash(aliasqc leve)`. Claude ne peut ni lire le coffre avec ses outils de fichiers, ni lancer `aliasqc leve`, qui affiche les vraies valeurs. Les outils d'aliasqc refusent aussi de lire ou d'écrire le coffre et le dossier `~/.aliasqc`.
 
-Claude passe par `voile` parce que l'outil le lui demande, mais rien ne l'y oblige. Pour l'y obliger, ajoutez `--avec-hook` :
+Claude passe par `aliasqc` parce que l'outil le lui demande, mais rien ne l'y oblige. Pour l'y obliger, ajoutez `--avec-hook` :
 
 ```
-voile installer --avec-hook
+aliasqc installer --avec-hook
 ```
 
 Le hook surveille les outils Read, Grep et Bash de Claude :
 
-- quand Claude veut lire un PDF, un Word, un Excel ou un fichier texte qui contient des renseignements personnels, la lecture directe est refusée et Claude est redirigé vers `voile`. C'est aussi le cas d'un `cat`, `head`, `grep` ou `Get-Content` sur ce fichier dans le shell ;
-- tout ce qui touche au coffre ou au dossier `~/.voile` est refusé, y compris une copie renommée du coffre, ainsi que `voile leve` ;
+- quand Claude veut lire un PDF, un Word, un Excel ou un fichier texte qui contient des renseignements personnels, la lecture directe est refusée et Claude est redirigé vers `aliasqc`. C'est aussi le cas d'un `cat`, `head`, `grep` ou `Get-Content` sur ce fichier dans le shell ;
+- tout ce qui touche au coffre ou au dossier `~/.aliasqc` est refusé, y compris une copie renommée du coffre, ainsi que `aliasqc leve` ;
 - dans le code source, seuls les identifiants comptent (NAS, courriel…), pas les noms. Les fichiers de données (`.json`, `.yaml`, `.xml`, `.sql`) sont vérifiés en entier, sauf les fichiers de configuration connus (`package.json`, `tsconfig.json`, dossier `.github`…) ;
-- dans les fichiers de Claude Code (`CLAUDE.md`, `CLAUDE.local.md`, le dossier `.claude/`), le hook cherche les identifiants mais pas les noms ; « Claude » dans `CLAUDE.md` ou « Claude Code » n'est jamais un nom. Il respecte aussi `~/.voile/jamais.txt` : ajoutez-y votre prénom pour lire vos propres notes de travail.
+- dans les fichiers de Claude Code (`CLAUDE.md`, `CLAUDE.local.md`, le dossier `.claude/`), le hook cherche les identifiants mais pas les noms ; « Claude » dans `CLAUDE.md` ou « Claude Code » n'est jamais un nom. Il respecte aussi `~/.aliasqc/jamais.txt` : ajoutez-y votre prénom pour lire vos propres notes de travail.
 
-Votre code et les fichiers propres se lisent normalement. Le hook peut se tromper : un nom dans un fichier de données ou un code postal dans un script suffit à le bloquer. Relancez `voile installer` sans l'option pour le retirer.
+Votre code et les fichiers propres se lisent normalement. Le hook peut se tromper : un nom dans un fichier de données ou un code postal dans un script suffit à le bloquer. Relancez `aliasqc installer` sans l'option pour le retirer.
 
 Vos propres messages ne sont pas touchés. Dans le chat, Claude parle avec des jetons (`[COURRIEL_1]`) ; les fichiers qu'il produit avec `ecrire` contiennent les vraies valeurs.
 
 Le serveur MCP comprend les deux époques du protocole : la version 2026-07-28, sans état (version et capacités du client dans chaque requête, `server/discover`), et les versions 2024-11-05 à 2025-11-25, qui commencent par `initialize`. Quand le client le demande, il envoie l'avancement des longs travaux (OCR page par page, copie fichier par fichier), et il s'arrête à l'étape suivante si la demande est annulée. Un paramètre mal nommé ou d'un mauvais type est refusé avec un message qui permet à Claude de corriger son appel (« vouliez-vous dire « ligne_debut » ? »). Les documents lus restent en mémoire pour être relus par morceaux, au plus 32 à la fois.
 
-Le serveur MCP est enregistré avec `claude mcp add --scope user`. La permission, les règles de refus (et le hook, s'il est demandé) vont dans `~/.claude/settings.json`, à côté de vos réglages existants (une copie est gardée dans `settings.json.voile.bak`).
+Le serveur MCP est enregistré avec `claude mcp add --scope user`. La permission, les règles de refus (et le hook, s'il est demandé) vont dans `~/.claude/settings.json`, à côté de vos réglages existants (une copie est gardée dans `settings.json.aliasqc.bak`).
 
 Pour tout retirer :
 
 ```
-voile desinstaller
+aliasqc desinstaller
 ```
 
-Options : `--reglages chemin` pour un autre `settings.json`, `--commande "…"` si `voile` n'est pas dans le `PATH`, `--sans-mcp` pour ne pas toucher au serveur MCP.
+Options : `--reglages chemin` pour un autre `settings.json`, `--commande "…"` si `aliasqc` n'est pas dans le `PATH`, `--sans-mcp` pour ne pas toucher au serveur MCP.
 
-Limites : un script (Python, Node…) qui ouvre lui-même un fichier n'est pas surveillé, et une commande peut toujours être tournée de façon à échapper au hook. voile protège contre les fuites accidentelles, pas contre un document piégé qui donnerait des instructions à Claude. Pour les dossiers sensibles, ajoutez des règles `deny` dans les permissions de Claude Code, ou activez son bac à sable (sandbox).
+Limites : un script (Python, Node…) qui ouvre lui-même un fichier n'est pas surveillé, et une commande peut toujours être tournée de façon à échapper au hook. aliasqc protège contre les fuites accidentelles, pas contre un document piégé qui donnerait des instructions à Claude. Pour les dossiers sensibles, ajoutez des règles `deny` dans les permissions de Claude Code, ou activez son bac à sable (sandbox).
 
-## Copies voilées (pour un dépôt git)
+## Copies masquées (pour un dépôt git)
 
 Pour garder une trace des documents source d'un développement sans garder les originaux :
 
 ```
-voile copie documents/ --vers documents-voiles/ --coffre ~/.voile/projets/mon-projet.json
+aliasqc copie documents/ --vers documents-masques/ --coffre ~/.aliasqc/projets/mon-projet.json
 ```
 
 - **Excel (.xlsx, .xlsm) et CSV gardent leur format** : seules les cellules sensibles changent. Feuilles, nombres, dates, formules, mise en forme et cellules fusionnées restent intacts. Les autres endroits où un classeur cache des valeurs sont nettoyés aussi : textes partagés, commentaires et leur auteur, caches de tableaux croisés, auteur du fichier.
-- **PDF et Word deviennent des `.md` voilés** (OCR compris pour un scan). Les images et les autres fichiers binaires ne sont pas copiés.
-- **Les noms de fichiers et de dossiers sont voilés** aussi : `Paie Julie Tremblay.xlsx` devient `Paie [PERSONNE_1].xlsx`.
-- **Filet de sécurité** : après le nettoyage, voile cherche chaque valeur remplacée dans toutes les parties du fichier produit. S'il en reste une, la copie de ce fichier est refusée.
+- **PDF et Word deviennent des `.md` masqués** (OCR compris pour un scan). Les images et les autres fichiers binaires ne sont pas copiés.
+- **Les noms de fichiers et de dossiers sont masqués** aussi : `Paie Julie Tremblay.xlsx` devient `Paie [PERSONNE_1].xlsx`.
+- **Filet de sécurité** : après le nettoyage, aliasqc cherche chaque valeur remplacée dans toutes les parties du fichier produit. S'il en reste une, la copie de ce fichier est refusée.
 - Les originaux ne sont jamais modifiés, et le dossier de sortie ne peut pas être le dossier source. Un CSV en Windows-1252 (export d'Excel sous Windows) est lu correctement et copié en UTF-8.
 - `--substituts` remplace les jetons par des valeurs fictives de même format, utiles pour tester un analyseur : un nom fictif, un NAS fictif valide (commence par 0, jamais attribué), un matricule de même forme (`XQZ001`), un téléphone en 555-01xx, `H0H 0H0`, `personne3@exemple.com`.
 
-Précautions : une copie voilée reste un renseignement personnel au sens de la Loi 25 tant qu'on peut la relier aux personnes (avec le coffre, ou par recoupement). Gardez le dépôt privé et **le coffre hors du dépôt**. Relisez les copies avant de commiter : un nom raté par la détection resterait dans l'historique git.
+Précautions : une copie masquée reste un renseignement personnel au sens de la Loi 25 tant qu'on peut la relier aux personnes (avec le coffre, ou par recoupement). Gardez le dépôt privé et **le coffre hors du dépôt**. Relisez les copies avant de commiter : un nom raté par la détection resterait dans l'historique git.
 
 ## Le coffre
 
@@ -154,28 +156,28 @@ Le coffre contient la table jeton ↔ vraie valeur. **Il contient donc les vraie
 Emplacement par défaut :
 
 ```
-~/.voile/coffre.json
+~/.aliasqc/coffre.json
 ```
 
-Changez-le avec `--coffre chemin` ou la variable `VOILE_COFFRE`. Plusieurs `voile pose` de suite complètent le même coffre : une même valeur garde le même jeton d'un message à l'autre.
+Changez-le avec `--coffre chemin` ou la variable `ALIASQC_COFFRE`. Plusieurs `aliasqc pose` de suite complètent le même coffre : une même valeur garde le même jeton d'un message à l'autre.
 
-Le coffre se partage sans risque entre plusieurs processus (deux sessions Claude Code, ou la commande pendant que le serveur MCP tourne) : chaque attribution de jetons relit le coffre sous un verrou (`coffre.json.verrou`), et l'écriture est atomique (fichier temporaire, puis renommage). Un plantage ne laisse donc jamais un coffre à moitié écrit, et un jeton retiré n'est jamais redonné à une autre valeur. Si une commande voile a été tuée et qu'un verrou reste, il est ignoré au bout d'une minute (ou dès que son processus n'existe plus).
+Le coffre se partage sans risque entre plusieurs processus (deux sessions Claude Code, ou la commande pendant que le serveur MCP tourne) : chaque attribution de jetons relit le coffre sous un verrou (`coffre.json.verrou`), et l'écriture est atomique (fichier temporaire, puis renommage). Un plantage ne laisse donc jamais un coffre à moitié écrit, et un jeton retiré n'est jamais redonné à une autre valeur. Si une commande aliasqc a été tuée et qu'un verrou reste, il est ignoré au bout d'une minute (ou dès que son processus n'existe plus).
 
 Seules les valeurs **fiables** sont reconnues dans les documents suivants : un nom de deux mots ou plus, un nom après une civilité ou dans une colonne Nom ou Employé, une entreprise, un matricule. Un mot isolé (un prénom seul, un mot douteux du modèle) n'est masqué qu'à l'endroit où il a été trouvé : une erreur ne se répète pas dans tous les fichiers.
 
 Voir le coffre (aperçus seulement, jamais les vraies valeurs) :
 
 ```
-voile coffre liste
+aliasqc coffre liste
 ```
 
 Retirer une entrée mal détectée, et ne plus jamais la masquer :
 
 ```
-voile coffre retirer "Date" --jamais
+aliasqc coffre retirer "Date" --jamais
 ```
 
-Les mots à ne jamais masquer comme nom ou entreprise sont dans `~/.voile/jamais.txt`, un par ligne, en plus de la liste intégrée : en-têtes de colonnes, termes de paie et de dépenses, métiers de la construction (français et anglais), les 1 330 municipalités, MRC et régions du Québec. Une ligne avec des espaces ou des virgules est une expression laissée telle quelle partout, par exemple le nom et l'adresse de votre propre entreprise :
+Les mots à ne jamais masquer comme nom ou entreprise sont dans `~/.aliasqc/jamais.txt`, un par ligne, en plus de la liste intégrée : en-têtes de colonnes, termes de paie et de dépenses, métiers de la construction (français et anglais), les 1 330 municipalités, MRC et régions du Québec. Une ligne avec des espaces ou des virgules est une expression laissée telle quelle partout, par exemple le nom et l'adresse de votre propre entreprise :
 
 ```
 Vexo-T inc., 3100, boul. R.L Bédard
@@ -200,9 +202,9 @@ Un mot-clé explicite rend la détection tolérante, utile surtout après un OCR
 
 Les nombres ne sont jamais coupés : un nom ou une entreprise ne commence ni ne finit par un nombre, rien n'est masqué juste après une décimale (`55.4111111111111111` reste un taux), et dix chiffres collés (`4185551234`) ne sont un téléphone qu'avec un indice (« tél. », « cellulaire », colonne Téléphone). Une colonne d'identifiants (« # Fact », « No commande ») ne contient ni téléphone, ni carte, ni NAS ; neuf chiffres ou un code de la forme des matricules ne sont pas masqués après un libellé technique (« Cédule/ Classe/ Épaisseur : », « Facture »).
 
-Ce qui n'est jamais un nom : les mots juste avant une distance (« TR - RIO TINTO 491 KM ») sont un lieu, laissé en clair en entier, et restent en clair ailleurs dans la même colonne (« ENTRE LEVIS ET … »), sauf s'ils appartiennent à une personne sûre (colonne de noms, civilité) ; dans une ligne d'article (quantité et unité « 2.00 UN », pouces « 1 1/2" », libellé bilingue « VERIN PLAT / FLAT BODY JACK » en majuscules, « Longueur : », « Matériel : »), un nom deviné par le dictionnaire ou le modèle est ignoré. En majuscules, « prénom + mot » (« JACK PLAT ») est masqué sur place mais pas propagé, sauf la forme « NOM, Prénom ». Un texte déjà voilé (jetons, en-tête des copies) n'est jamais re-voilé.
+Ce qui n'est jamais un nom : les mots juste avant une distance (« TR - RIO TINTO 491 KM ») sont un lieu, laissé en clair en entier, et restent en clair ailleurs dans la même colonne (« ENTRE LEVIS ET … »), sauf s'ils appartiennent à une personne sûre (colonne de noms, civilité) ; dans une ligne d'article (quantité et unité « 2.00 UN », pouces « 1 1/2" », libellé bilingue « VERIN PLAT / FLAT BODY JACK » en majuscules, « Longueur : », « Matériel : »), un nom deviné par le dictionnaire ou le modèle est ignoré. En majuscules, « prénom + mot » (« JACK PLAT ») est masqué sur place mais pas propagé, sauf la forme « NOM, Prénom ». Un texte déjà masqué (jetons, en-tête des copies) n'est jamais re-masqué.
 
-Dans un tableau, **la ligne d'en-tête n'est jamais masquée**, et voile se fie à la colonne : une colonne Nom, Employé, Matricule, Client, Fournisseur ou Adresse est masquée en entier ; dans les autres (métiers, descriptions, notes), seules les détections sûres comptent (prénom suivi d'un nom, civilité, nom déjà connu, forme juridique), jamais un mot isolé deviné. « X Inc » est toujours une entreprise, et une entreprise garde le même jeton d'une page à l'autre.
+Dans un tableau, **la ligne d'en-tête n'est jamais masquée**, et aliasqc se fie à la colonne : une colonne Nom, Employé, Matricule, Client, Fournisseur ou Adresse est masquée en entier ; dans les autres (métiers, descriptions, notes), seules les détections sûres comptent (prénom suivi d'un nom, civilité, nom déjà connu, forme juridique), jamais un mot isolé deviné. « X Inc » est toujours une entreprise, et une entreprise garde le même jeton d'une page à l'autre.
 
 ### Les noms, en deux niveaux
 
@@ -214,19 +216,19 @@ Dans un tableau, **la ligne d'en-tête n'est jamais masquée**, et voile se fie 
 - les courriels : `julie.levesque@…` fait masquer « Levesque » ailleurs ;
 - la propagation : un nom trouvé une fois est masqué partout, y compris son nom de famille seul, sans tenir compte des accents ni des majuscules (« LEVESQUE »), et dans les documents suivants (grâce au coffre). Un prénom composé connu est aussi trouvé collé à un code (« TBLQ-L-MARC-ANDRÉ ») ; un mot seul, lui, ne mord jamais dans un nom composé (« Lac-Saint-Jean »).
 
-**Niveau 2, le modèle CamemBERT-NER (actif par défaut) :** un modèle de reconnaissance d'entités entraîné sur le français. Il trouve les noms absents du dictionnaire (« Wojciech Kowalski », « Nkechi Okonkwo ») et ceux qui n'ont pas de contexte. Il tourne sur votre poste : 110 Mo téléchargés une seule fois dans `~/.voile/modeles`, environ 400 Mo de mémoire pendant l'utilisation, une fraction de seconde par document.
+**Niveau 2, le modèle CamemBERT-NER (actif par défaut) :** un modèle de reconnaissance d'entités entraîné sur le français. Il trouve les noms absents du dictionnaire (« Wojciech Kowalski », « Nkechi Okonkwo ») et ceux qui n'ont pas de contexte. Il tourne sur votre poste : 110 Mo téléchargés une seule fois dans `~/.aliasqc/modeles`, environ 400 Mo de mémoire pendant l'utilisation, une fraction de seconde par document.
 
 ```
-voile modele
+aliasqc modele
 ```
 
-Télécharge le modèle à l'avance, ainsi que l'OCR français pour les PDF scannés (environ 1 Mo dans `~/.voile/ocr`). `voile installer` le fait déjà. Sur un poste trop faible ou sans accès Internet, gardez le niveau 1 seulement :
+Télécharge le modèle à l'avance, ainsi que l'OCR français pour les PDF scannés (environ 1 Mo dans `~/.aliasqc/ocr`). `aliasqc installer` le fait déjà. Sur un poste trop faible ou sans accès Internet, gardez le niveau 1 seulement :
 
 ```
-voile installer --sans-modele
+aliasqc installer --sans-modele
 ```
 
-Le réglage est retenu dans `~/.voile/config.json`. Pour une seule commande : `--sans-modele`, ou la variable `VOILE_MODELE=0`. Si le modèle ne peut pas se charger, voile continue au niveau 1 et le signale.
+Le réglage est retenu dans `~/.aliasqc/config.json`. Pour une seule commande : `--sans-modele`, ou la variable `ALIASQC_MODELE=0`. Si le modèle ne peut pas se charger, aliasqc continue au niveau 1 et le signale.
 
 Les montants (heures, taux, salaires) ne sont pas masqués : sans le nom, ils ne désignent personne, et Claude en a besoin pour calculer ou vérifier.
 
@@ -246,10 +248,10 @@ L'IA voit ainsi qu'il s'agit de la même personne. Le lien ne se fait que s'il n
 
 - **Une adresse sans numéro civique ni type de voie** (« au coin de la Racine et Saint-Hubert ») n'est pas reconnue ; la ville et la région restent visibles, par choix.
 - **L'OCR des PDF scannés** peut se tromper sur un chiffre ou un nom mal imprimé ; un nom mal lu peut alors échapper à la détection. Les tableaux scannés gardent leurs colonnes (une série d'espaces devient une tabulation), mais un scan flou reste imparfait. Un scan illisible donne une erreur claire, jamais une page vide.
-- Aucun détecteur de noms n'est parfait : un nom rare, écrit en minuscules ou sans contexte peut passer. Vérifiez avec `voile scan` avant de faire confiance à voile pour un nouveau type de document.
-- La pseudonymisation n'est pas de l'anonymisation. Au sens de la Loi 25, un texte voilé reste un renseignement personnel : `voile` réduit le risque, il ne dispense pas d'une évaluation des facteurs relatifs à la vie privée.
+- Aucun détecteur de noms n'est parfait : un nom rare, écrit en minuscules ou sans contexte peut passer. Vérifiez avec `aliasqc scan` avant de faire confiance à aliasqc pour un nouveau type de document.
+- La pseudonymisation n'est pas de l'anonymisation. Au sens de la Loi 25, un texte masqué reste un renseignement personnel : `aliasqc` réduit le risque, il ne dispense pas d'une évaluation des facteurs relatifs à la vie privée.
 - Les identifiants indirects (« la directrice d'une PME de 12 employés à Baie-Comeau ») passent.
-- Une même valeur écrite de deux façons (`(418) 555-0142` et `418.555.0142`) reçoit un seul jeton, et `voile leve` remet la première écriture rencontrée.
+- Une même valeur écrite de deux façons (`(418) 555-0142` et `418.555.0142`) reçoit un seul jeton, et `aliasqc leve` remet la première écriture rencontrée.
 - D'un document à l'autre, un nom seul n'est pas relié au nom complet : « Tremblay » arrivé seul dans un nouveau document reçoit son propre jeton.
 - Une suite de 9 chiffres qui respecte la somme de Luhn est considérée comme un NAS, même si c'est un numéro de commande.
 
@@ -258,7 +260,7 @@ L'IA voit ainsi qu'il s'agit de la même personne. Le lien ne se fait que s'il n
 Le moteur n'utilise aucune API propre à Node : il fonctionne aussi dans Next.js (y compris Edge) et dans le navigateur.
 
 ```ts
-import { pose, leve } from '@hykocx/voile/core';
+import { pose, leve } from 'aliasqc/core';
 
 const { texte, coffre } = pose('Mon NAS : 046 454 286');
 // texte === 'Mon NAS : [NAS_1]'
@@ -291,7 +293,7 @@ node src/cli/index.ts scan fixtures/courriel-client.txt
 
 ## English
 
-`voile` pseudonymizes personal data (names, SIN, RAMQ, emails, phones…) locally before text is sent to an AI model, then restores the real values in the answer. It focuses on Québec and Canada (SIN, RAMQ health card, postal codes, French text) and runs on Linux, Windows and macOS; the detection engine itself has no dependencies. See the commands above: `scan`, `pose` (mask), `leve` (restore), `oublie` (delete the vault).
+`aliasqc` pseudonymizes personal data (names, SIN, RAMQ, emails, phones…) locally before text is sent to an AI model, then restores the real values in the answer. It focuses on Québec and Canada (SIN, RAMQ health card, postal codes, French text) and runs on Linux, Windows and macOS; the detection engine itself has no dependencies. See the commands above: `scan`, `pose` (mask), `leve` (restore), `oublie` (delete the vault).
 
 ## Licence et sources
 

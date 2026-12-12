@@ -52,7 +52,7 @@ describe('le modèle ne lit que ce qui peut contenir un nom', () => {
 });
 
 describe('lectures simultanées', () => {
-  const temp = mkdtempSync(join(tmpdir(), 'voile-simultane-'));
+  const temp = mkdtempSync(join(tmpdir(), 'aliasqc-simultane-'));
   after(() => rmSync(temp, { recursive: true, force: true }));
 
   it('quatre fichiers lus en même temps : un jeton par personne, jamais deux personnes sous le même jeton', async () => {

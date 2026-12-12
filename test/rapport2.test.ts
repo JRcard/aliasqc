@@ -9,7 +9,7 @@ function modele(texte: string, valeur: string, type = 'PERSONNE', fiable = false
   const debut = texte.indexOf(valeur);
   return { type, debut, fin: debut + valeur.length, valeur, canonique: canoniqueNom(valeur), fiable, source: 'modele' };
 }
-const voile = (texte: string, supplementaires: Entite[] = [], jamais: string[] = []) =>
+const masquer = (texte: string, supplementaires: Entite[] = [], jamais: string[] = []) =>
   pose(normaliser(texte), { coffre: new Coffre(), supplementaires, jamais }).texte;
 
 describe('métiers, lieux et libellés ne deviennent plus des noms', () => {
@@ -17,7 +17,7 @@ describe('métiers, lieux et libellés ne deviennent plus des noms', () => {
     const t =
       'Métier\tTaux TS\tTaux TD\nBoilermaker\t52,10\t78,15\nForeman\t55,00\t82,50\nWelder\t49,95\t74,90\nMillwright\t50,00\t75,00';
     assert.equal(
-      voile(
+      masquer(
         t,
         ['Boilermaker', 'Foreman', 'Welder', 'Millwright'].map((v) => modele(t, v)),
       ),
@@ -27,45 +27,45 @@ describe('métiers, lieux et libellés ne deviennent plus des noms', () => {
 
   it('note de distance : une ville n’est pas une personne', () => {
     const t = 'TR - Chibougamau 35 KM\nTR - Hébertville 22 KM';
-    assert.equal(voile(t, [modele(t, 'Chibougamau'), modele(t, 'Hébertville')]), t);
+    assert.equal(masquer(t, [modele(t, 'Chibougamau'), modele(t, 'Hébertville')]), t);
   });
 
   it('colonne de libellés d’achat : « LOCATION, OUTILLAGE, ROULOTTE » reste lisible', () => {
     const t =
       'Date\tDescription\tMontant\n2026-11-02\tLOCATION, OUTILLAGE, ROULOTTE\t450,00\n2026-11-03\tLOCATION EQUIPEMENT LOURD\t1200,00';
-    assert.equal(voile(t), t);
+    assert.equal(masquer(t), t);
   });
 
   it('mais un vrai nom dans une colonne de notes reste masqué', () => {
     const t = 'Date\tNotes\n2026-11-02\tApprouvé par Julie Tremblay';
-    assert.equal(voile(t), 'Date\tNotes\n2026-11-02\tApprouvé par [PERSONNE_1]');
+    assert.equal(masquer(t), 'Date\tNotes\n2026-11-02\tApprouvé par [PERSONNE_1]');
   });
 });
 
 describe('les chiffres et les en-têtes restent intacts', () => {
   it('un jeton n’avale jamais un taux', () => {
     const t = 'Mécanicien de chantier 99,95 $';
-    assert.equal(voile(t, [modele(t, 'chantier 99', 'ORGANISATION')]), t);
+    assert.equal(masquer(t, [modele(t, 'chantier 99', 'ORGANISATION')]), t);
     const u = 'Marc Gagnon 2026 a signé';
-    assert.equal(voile(u, [modele(u, 'Marc Gagnon 2026', 'PERSONNE', true)]), '[PERSONNE_1] 2026 a signé');
+    assert.equal(masquer(u, [modele(u, 'Marc Gagnon 2026', 'PERSONNE', true)]), '[PERSONNE_1] 2026 a signé');
   });
 
   it('une ligne d’en-tête n’est jamais masquée', () => {
     const t = 'Date\t# PO\tHrs TS\tHrs TD\tCOMMIS\n2026-11-02\t4500123\t8\t2\tx';
-    assert.equal(voile(t, [modele(t, 'PO'), modele(t, 'Hrs TS', 'ORGANISATION', true), modele(t, 'COMMIS')]), t);
+    assert.equal(masquer(t, [modele(t, 'PO'), modele(t, 'Hrs TS', 'ORGANISATION', true), modele(t, 'COMMIS')]), t);
   });
 });
 
 describe('adresses et entreprise de l’utilisateur', () => {
   it('« Boul. R.L Bédard » est une adresse, pas une personne', () => {
     const t = 'Vexo-T inc., 3100, boul. R.L Bédard, Saguenay';
-    assert.equal(voile(t, [modele(t, 'Bédard')]), '[ORGANISATION_1], [ADRESSE_1], Saguenay');
+    assert.equal(masquer(t, [modele(t, 'Bédard')]), '[ORGANISATION_1], [ADRESSE_1], Saguenay');
   });
 
   it('une expression de la liste « jamais » (son entreprise, son adresse) reste visible partout', () => {
     const t = 'Vexo-T inc., 3100, boul. R.L Bédard, Saguenay. Employé : Julie Tremblay';
     assert.equal(
-      voile(t, [], ['Vexo-T inc., 3100, boul. R.L Bédard']),
+      masquer(t, [], ['Vexo-T inc., 3100, boul. R.L Bédard']),
       'Vexo-T inc., 3100, boul. R.L Bédard, Saguenay. Employé : [PERSONNE_1]',
     );
   });

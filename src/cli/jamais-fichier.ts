@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 /** Liste personnelle de mots à ne jamais masquer comme nom ou entreprise : un par ligne, # pour un commentaire. */
-export const cheminJamais = (): string => process.env['VOILE_JAMAIS'] ?? join(homedir(), '.voile', 'jamais.txt');
+export const cheminJamais = (): string => process.env['ALIASQC_JAMAIS'] ?? join(homedir(), '.aliasqc', 'jamais.txt');
 
 export function lireJamais(): string[] {
   const chemin = cheminJamais();

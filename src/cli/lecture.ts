@@ -1,6 +1,6 @@
 /**
  * Au-delà, la réponse est coupée : Claude Code limite une réponse d'outil (environ 25 000 jetons de modèle),
- * et les jetons voile et les nombres en consomment beaucoup.
+ * et les jetons aliasqc et les nombres en consomment beaucoup.
  */
 export const LIMITE_CARACTERES = 40_000;
 
@@ -63,7 +63,7 @@ function plages(nums: number[]): string {
   return res.join(', ');
 }
 
-/** Choisit une feuille, des pages et une plage de lignes dans le texte déjà voilé, puis coupe à la limite. */
+/** Choisit une feuille, des pages et une plage de lignes dans le texte déjà masqué, puis coupe à la limite. */
 export function extraire(texte: string, o: OptionsExtrait = {}): Extrait {
   const limite = o.limite ?? LIMITE_CARACTERES;
   const toutes = texte.split('\n');

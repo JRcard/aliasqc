@@ -7,7 +7,7 @@ export interface Config {
   modele?: boolean;
 }
 
-export const cheminConfig = (): string => process.env['VOILE_CONFIG'] ?? join(homedir(), '.voile', 'config.json');
+export const cheminConfig = (): string => process.env['ALIASQC_CONFIG'] ?? join(homedir(), '.aliasqc', 'config.json');
 
 export function lireConfig(): Config {
   const chemin = cheminConfig();
@@ -25,9 +25,9 @@ export function ecrireConfig(config: Config): void {
   writeFileSync(chemin, JSON.stringify({ ...lireConfig(), ...config }, null, 2) + '\n');
 }
 
-/** Le modèle est actif sauf si l'option, la variable VOILE_MODELE=0 ou la configuration le coupe. */
+/** Le modèle est actif sauf si l'option, la variable ALIASQC_MODELE=0 ou la configuration le coupe. */
 export function modeleActif(sansModele?: boolean): boolean {
   if (sansModele) return false;
-  if (process.env['VOILE_MODELE'] === '0') return false;
+  if (process.env['ALIASQC_MODELE'] === '0') return false;
   return lireConfig().modele !== false;
 }

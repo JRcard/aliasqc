@@ -6,7 +6,7 @@ import { plier } from './pli.ts';
  * - MOTS : petits mots, en-têtes de colonnes, termes de paie, de dépenses et d'affaires ;
  * - METIERS : métiers de la construction et de l'industrie, en français et en anglais ;
  * - LIEUX : les 1 330 municipalités, MRC et régions du Québec (données ouvertes), plus quelques autres.
- * Comparaison sans accents ni majuscules. Les utilisateurs en ajoutent dans ~/.voile/jamais.txt.
+ * Comparaison sans accents ni majuscules. Les utilisateurs en ajoutent dans ~/.aliasqc/jamais.txt.
  */
 const MOTS = `
 le la les de du des et ou est un une au aux en a l d par pour sur sous avec sans chez vers entre selon dans

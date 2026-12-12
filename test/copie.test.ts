@@ -9,13 +9,13 @@ import { Coffre } from '../src/core/index.ts';
 import { copier } from '../src/cli/copie.ts';
 import { pdf, xlsxComplet } from './outils/documents.ts';
 
-const temp = mkdtempSync(join(tmpdir(), 'voile-copie-'));
+const temp = mkdtempSync(join(tmpdir(), 'aliasqc-copie-'));
 after(() => rmSync(temp, { recursive: true, force: true }));
 let n = 0;
 function dossiers() {
   const d = join(temp, `cas${++n}`);
   mkdirSync(join(d, 'documents'), { recursive: true });
-  return { src: join(d, 'documents'), vers: join(d, 'documents-voile') };
+  return { src: join(d, 'documents'), vers: join(d, 'documents-masque') };
 }
 const options = (vers: string, substituts = false) => ({
   vers,
@@ -51,8 +51,8 @@ const PAIE = {
   commentaire: 'Vérifier avec Marc Gagnon',
 };
 
-describe('voile copie : Excel au même format', () => {
-  it('cellules voilées, nombres, styles et feuilles gardés ; aucune trace des vraies valeurs', async () => {
+describe('aliasqc copie : Excel au même format', () => {
+  it('cellules masquées, nombres, styles et feuilles gardés ; aucune trace des vraies valeurs', async () => {
     const { src, vers } = dossiers();
     writeFileSync(join(src, 'paie.xlsx'), xlsxComplet(PAIE));
     const [r] = await copier(src, options(vers));
@@ -99,8 +99,8 @@ describe('voile copie : Excel au même format', () => {
   });
 });
 
-describe('voile copie : autres formats et noms de fichiers', () => {
-  it('CSV en Windows-1252 : accents gardés, copie en UTF-8 ; nom de fichier voilé', async () => {
+describe('aliasqc copie : autres formats et noms de fichiers', () => {
+  it('CSV en Windows-1252 : accents gardés, copie en UTF-8 ; nom de fichier masqué', async () => {
     const { src, vers } = dossiers();
     writeFileSync(
       join(src, 'Paie Julie Tremblay.csv'),
@@ -112,7 +112,7 @@ describe('voile copie : autres formats et noms de fichiers', () => {
     assert.equal(readFileSync(join(vers, 'Paie [PERSONNE_1].csv'), 'utf8'), 'Employé;Métier\n[PERSONNE_1];Soudeur\n');
   });
 
-  it('PDF → .md voilé ; image ignorée ; sous-dossiers reproduits', async () => {
+  it('PDF → .md masqué ; image ignorée ; sous-dossiers reproduits', async () => {
     const { src, vers } = dossiers();
     mkdirSync(join(src, 'lettres'));
     writeFileSync(join(src, 'lettres', 'lettre.pdf'), pdf('Madame Nkechi Okonkwo, NAS 046 454 286'));
@@ -124,7 +124,7 @@ describe('voile copie : autres formats et noms de fichiers', () => {
     assert.deepEqual(readdirSync(vers).sort(), ['lettres']);
   });
 
-  it('outil MCP copier : rapport avec noms voilés seulement', async () => {
+  it('outil MCP copier : rapport avec noms masqués seulement', async () => {
     const { traiterMessage } = await import('../src/cli/mcp.ts');
     const { src, vers } = dossiers();
     writeFileSync(join(src, 'Paie Julie Tremblay.xlsx'), xlsxComplet(PAIE));
@@ -144,8 +144,8 @@ describe('voile copie : autres formats et noms de fichiers', () => {
   });
 });
 
-describe('voile copie : le XML n’est réécrit que là où il le faut', () => {
-  it('références numériques (« &#10; ») gardées telles quelles, même dans un attribut voilé', async () => {
+describe('aliasqc copie : le XML n’est réécrit que là où il le faut', () => {
+  it('références numériques (« &#10; ») gardées telles quelles, même dans un attribut masqué', async () => {
     const { src, vers } = dossiers();
     const validation = '<x prompt="Ligne 1&#10;Ligne 2" note="Julie Tremblay&#10;Soudeur">Texte&#13;suite &#x41;</x>';
     writeFileSync(

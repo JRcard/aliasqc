@@ -1,5 +1,5 @@
 // Validation des arguments d'un outil MCP contre son inputSchema : le sous-ensemble de JSON Schema qu'utilise
-// voile (types, entiers, bornes, valeurs permises, obligatoires, aucun paramètre inconnu). Les messages sont
+// aliasqc (types, entiers, bornes, valeurs permises, obligatoires, aucun paramètre inconnu). Les messages sont
 // écrits pour que Claude puisse corriger son appel.
 
 export interface Schema {

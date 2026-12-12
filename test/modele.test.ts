@@ -78,7 +78,7 @@ const modeleEnCache = existsSync(join(dossierModeles(), ...MODELE.split('/')));
 
 describe(
   'modèle : vrai modèle CamemBERT-NER',
-  { skip: !modeleEnCache && 'modèle absent (voile modele pour le télécharger)' },
+  { skip: !modeleEnCache && 'modèle absent (aliasqc modele pour le télécharger)' },
   () => {
     it('trouve les noms dans le texte libre, y compris hors dictionnaire', async () => {
       const texte = 'Le dossier de Wojciech Brzęczyszczykiewicz a été transmis par Kateri Tekakwitha.';

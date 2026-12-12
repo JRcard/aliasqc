@@ -1,11 +1,24 @@
 # Changements
 
-## Non publié
+## 0.2.0 — 2026-12-12
+
+Première version d'aliasqc, dérivé de [voile](https://git.hyko.cx/hykocx/voile) 0.1.0, de hykocx (licence MIT), à partir de son commit `8413191`.
+
+### Nom
+
+- **voile devient aliasqc**, partout : la commande (`aliasqc`), le paquet, le serveur MCP (`mcp__aliasqc__lire`, `tableau`, `copier`, `ecrire`), le dossier des données (`~/.aliasqc`) et les variables d'environnement (`ALIASQC_COFFRE`, `ALIASQC_JAMAIS`, `ALIASQC_MODELE`…). Les deux outils peuvent cohabiter sur un poste sans se gêner.
+- **« voiler » devient « masquer »** dans les messages et la documentation : copies masquées, lecture masquée. Le dossier de sortie par défaut d'une copie : `<source>-masque`.
+- Les copies faites par voile (en-tête « Copie voilée par voile ») sont toujours reconnues : leur texte n'est jamais masqué une seconde fois.
+
+### Repris de voile
+
+- **Le hook ne prend plus « Claude » pour une personne** (`CLAUDE.md`, `CLAUDE.local.md`, « Claude Code ») et ne cherche que les identifiants dans ces fichiers ; il respecte `~/.aliasqc/jamais.txt`. Correctif de hykocx (son commit `6c31d2d`), adapté au hook élargi.
+
 
 ### Sécurité
 
-- **Le coffre hors de portée de Claude.** L'installation ajoute des règles de refus que Claude Code applique lui-même : `Read(~/.voile/**)`, `Edit(~/.voile/**)`, `Bash(voile leve)`. Les outils MCP `lire`, `ecrire` et `copier` refusent le coffre et `~/.voile`.
-- **Hook élargi** (`--avec-hook`) : il surveille Read, Grep et Bash. Il refuse tout fichier interne de voile (même une copie renommée du coffre), `voile leve`, et `cat`, `head`, `grep`… sur un fichier sensible. Les fichiers de données (`.json`, `.yaml`, `.xml`, `.sql`) sont vérifiés en entier, noms compris ; avant, un `.json` contenant « Julie Tremblay » se lisait librement.
+- **Le coffre hors de portée de Claude.** L'installation ajoute des règles de refus que Claude Code applique lui-même : `Read(~/.aliasqc/**)`, `Edit(~/.aliasqc/**)`, `Bash(aliasqc leve)`. Les outils MCP `lire`, `ecrire` et `copier` refusent le coffre et `~/.aliasqc`.
+- **Hook élargi** (`--avec-hook`) : il surveille Read, Grep et Bash. Il refuse tout fichier interne d'aliasqc (même une copie renommée du coffre), `aliasqc leve`, et `cat`, `head`, `grep`… sur un fichier sensible. Les fichiers de données (`.json`, `.yaml`, `.xml`, `.sql`) sont vérifiés en entier, noms compris ; avant, un `.json` contenant « Julie Tremblay » se lisait librement.
 
 ### Fiabilité
 

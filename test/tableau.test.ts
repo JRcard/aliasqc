@@ -53,7 +53,7 @@ describe('outil tableau', () => {
     );
   });
 
-  it('regroupement par employé : libellés voilés, vrais calculs', () => {
+  it('regroupement par employé : libellés masqués, vrais calculs', () => {
     const r = preparer().q({ grouperPar: ['Employé'], calculs: [{ op: 'somme', colonne: 'Montant' }] });
     assert.match(r.texte, /\[PERSONNE_1\]\t1831\.88\n\[PERSONNE_2\]\t1747\.6/);
     assert.doesNotMatch(r.texte, /Tremblay|Gagnon/);
@@ -68,7 +68,7 @@ describe('outil tableau', () => {
     assert.match(r.texte, /Ligne\tEmployé\tMontant\n5\t\[PERSONNE_2\]\t902,10/);
   });
 
-  it('filtre par jeton : voile retrouve la vraie valeur sur le poste', () => {
+  it('filtre par jeton : aliasqc retrouve la vraie valeur sur le poste', () => {
     const r = preparer().q({
       filtres: [{ colonne: 'Employé', op: '=', valeur: '[PERSONNE_1]' }],
       calculs: [{ op: 'somme', colonne: 'Heures TS' }],
@@ -81,7 +81,7 @@ describe('outil tableau', () => {
       filtres: [{ colonne: 'Employé', op: 'contient', valeur: 'Trem' }],
       calculs: [{ op: 'nombre' }],
     });
-    assert.match(r.erreur ?? '', /renseignements voilés/);
+    assert.match(r.erreur ?? '', /renseignements masqués/);
     assert.match(
       preparer().q({ filtres: [{ colonne: 'Employé', op: '=', valeur: 'Julie Tremblay' }] }).erreur ?? '',
       /jeton/,
@@ -98,7 +98,7 @@ describe('outil tableau', () => {
 });
 
 describe('outil tableau par MCP', () => {
-  const temp = mkdtempSync(join(tmpdir(), 'voile-tableau-'));
+  const temp = mkdtempSync(join(tmpdir(), 'aliasqc-tableau-'));
   after(() => rmSync(temp, { recursive: true, force: true }));
 
   it('sur un vrai classeur, plusieurs feuilles', async () => {

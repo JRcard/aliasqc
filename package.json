@@ -1,9 +1,18 @@
 {
-  "name": "@hykocx/voile",
-  "version": "0.1.0",
+  "name": "aliasqc",
+  "version": "0.2.0",
   "description": "L'IA voit le texte, pas les personnes. Pseudonymisation locale pour le Québec.",
   "type": "module",
   "license": "MIT",
+  "author": "JRcard",
+  "contributors": [
+    "hykocx (voile, dont aliasqc est dérivé : https://git.hyko.cx/hykocx/voile)"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JRcard/aliasqc.git"
+  },
+  "homepage": "https://github.com/JRcard/aliasqc",
   "keywords": [
     "pii",
     "pseudonymisation",
@@ -17,7 +26,7 @@
     "node": ">=22.18"
   },
   "bin": {
-    "voile": "dist/cli/index.js"
+    "aliasqc": "dist/cli/index.js"
   },
   "exports": {
     ".": {
@@ -43,7 +52,7 @@
     "format:check": "prettier --check .",
     "test": "node --test \"test/**/*.test.ts\"",
     "eval": "node eval/evaluer.ts",
-    "voile": "node src/cli/index.ts",
+    "aliasqc": "node src/cli/index.ts",
     "prepublishOnly": "npm run check && npm test && npm run build"
   },
   "devDependencies": {

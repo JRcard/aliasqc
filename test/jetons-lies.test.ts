@@ -11,7 +11,7 @@ import { appliquerSubstituts } from '../src/cli/substituts.ts';
 import { xlsxComplet } from './outils/documents.ts';
 
 /** Pose, et vérifie au passage que leve redonne exactement le texte d'origine. */
-function voiler(texte: string, coffre = new Coffre()): string {
+function masquer(texte: string, coffre = new Coffre()): string {
   const r = pose(texte, { coffre });
   assert.equal(leve(r.texte, coffre), normaliser(texte));
   return r.texte;
@@ -20,47 +20,47 @@ function voiler(texte: string, coffre = new Coffre()): string {
 describe('jetons liés : une même personne, écrite de plusieurs façons dans un document', () => {
   it('nom seul, civilité et prénom seul reliés au nom complet', () => {
     assert.equal(
-      voiler('Julie Tremblay a signé. Mme Tremblay a rappelé. Julie est partie.'),
+      masquer('Julie Tremblay a signé. Mme Tremblay a rappelé. Julie est partie.'),
       '[PERSONNE_1] a signé. Mme [NOM_PERSONNE_1] a rappelé. [PRENOM_PERSONNE_1] est partie.',
     );
   });
 
   it('forme « NOM, Prénom », et un nom seul placé avant le nom complet', () => {
     assert.equal(
-      voiler('TREMBLAY, Julie\nSuivi : Tremblay rappelle. Julie confirme.'),
+      masquer('TREMBLAY, Julie\nSuivi : Tremblay rappelle. Julie confirme.'),
       '[PERSONNE_1]\nSuivi : [NOM_PERSONNE_1] rappelle. [PRENOM_PERSONNE_1] confirme.',
     );
-    assert.equal(voiler('Tremblay a signé avant Julie Tremblay.'), '[NOM_PERSONNE_1] a signé avant [PERSONNE_1].');
+    assert.equal(masquer('Tremblay a signé avant Julie Tremblay.'), '[NOM_PERSONNE_1] a signé avant [PERSONNE_1].');
   });
 
   it('deux candidats possibles : pas de lien, on ne devine pas', () => {
     assert.equal(
-      voiler('Julie Tremblay et Marc Tremblay. Tremblay a signé.'),
+      masquer('Julie Tremblay et Marc Tremblay. Tremblay a signé.'),
       '[PERSONNE_1] et [PERSONNE_2]. [PERSONNE_3] a signé.',
     );
   });
 
   it('jamais d’un document à l’autre : sans le nom complet dans le texte, jeton ordinaire', () => {
     const coffre = new Coffre();
-    voiler('Julie Tremblay a signé.', coffre);
-    assert.equal(voiler('Tremblay a rappelé.', coffre), '[PERSONNE_2] a rappelé.');
-    assert.equal(voiler('Julie Tremblay, puis Tremblay.', coffre), '[PERSONNE_1], puis [NOM_PERSONNE_1].');
+    masquer('Julie Tremblay a signé.', coffre);
+    assert.equal(masquer('Tremblay a rappelé.', coffre), '[PERSONNE_2] a rappelé.');
+    assert.equal(masquer('Julie Tremblay, puis Tremblay.', coffre), '[PERSONNE_1], puis [NOM_PERSONNE_1].');
   });
 
   it('dans un tableau : la note « Voir avec Tremblay » vise la personne de la colonne', () => {
     assert.equal(
-      voiler('Employé\tNotes\nJulie Tremblay\tAbsente\nMarc Gagnon\tVoir avec Tremblay'),
+      masquer('Employé\tNotes\nJulie Tremblay\tAbsente\nMarc Gagnon\tVoir avec Tremblay'),
       'Employé\tNotes\n[PERSONNE_1]\tAbsente\n[PERSONNE_2]\tVoir avec [NOM_PERSONNE_1]',
     );
   });
 
   it('coffre : relu du JSON, un jeton lié reste lié ; le retirer avec son nom complet', () => {
     const coffre = new Coffre();
-    voiler('Julie Tremblay, puis Tremblay.', coffre);
+    masquer('Julie Tremblay, puis Tremblay.', coffre);
     const relu = Coffre.depuisJSON(JSON.parse(JSON.stringify(coffre)));
     assert.equal(relu.valeur('[NOM_PERSONNE_1]'), 'Tremblay');
     assert.equal(
-      voiler('Marc Gagnon. Julie Tremblay et Tremblay.', relu),
+      masquer('Marc Gagnon. Julie Tremblay et Tremblay.', relu),
       '[PERSONNE_2]. [PERSONNE_1] et [NOM_PERSONNE_1].',
     );
     assert.deepEqual(
@@ -74,7 +74,7 @@ describe('jetons liés : une même personne, écrite de plusieurs façons dans u
 
   it('substituts : la même partie du nom fictif', () => {
     const coffre = new Coffre();
-    const masque = voiler('Julie Tremblay a signé. Mme Tremblay a rappelé. Julie est partie.', coffre);
+    const masque = masquer('Julie Tremblay a signé. Mme Tremblay a rappelé. Julie est partie.', coffre);
     const fictif = appliquerSubstituts(masque, coffre);
     const [prenom, nom] = fictif.split(' a signé')[0]!.split(' ');
     assert.equal(fictif, `${prenom} ${nom} a signé. Mme ${nom} a rappelé. ${prenom} est partie.`);
@@ -82,7 +82,7 @@ describe('jetons liés : une même personne, écrite de plusieurs façons dans u
 });
 
 describe('jetons liés dans une copie Excel', () => {
-  const temp = mkdtempSync(join(tmpdir(), 'voile-lies-'));
+  const temp = mkdtempSync(join(tmpdir(), 'aliasqc-lies-'));
   after(() => rmSync(temp, { recursive: true, force: true }));
 
   it('mêmes jetons dans les cellules et dans les autres parties ; le filet de sécurité passe', async () => {

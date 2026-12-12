@@ -1,4 +1,4 @@
-// Option --substituts de « voile copie » : des valeurs fictives de même format à la place des jetons,
+// Option --substituts de « aliasqc copie » : des valeurs fictives de même format à la place des jetons,
 // pour qu'un analyseur ou une interface en développement reçoive des données qui ont l'air vraies.
 // Toujours les mêmes pour un même jeton ; choisies pour être reconnaissables comme fictives.
 import type { Coffre, EntreeCoffre } from '../core/index.ts';

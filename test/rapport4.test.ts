@@ -1,16 +1,16 @@
-// Quatrième rapport (revue de 9 copies voilées : conciliation, réquisitions, liste de matériaux, grille OCR).
+// Quatrième rapport (revue de 9 copies masquées : conciliation, réquisitions, liste de matériaux, grille OCR).
 // Cas reproduits avec des données fictives.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { Coffre, detecter, normaliser, pose } from '../src/core/index.ts';
 
 const types = (texte: string, options = {}) => detecter(normaliser(texte), options).map((e) => `${e.type}:${e.valeur}`);
-const voile = (texte: string, coffre = new Coffre()) => pose(normaliser(texte), { coffre }).texte;
+const masquer = (texte: string, coffre = new Coffre()) => pose(normaliser(texte), { coffre }).texte;
 
 describe('fuite : prénom composé collé à un code', () => {
-  it('« TBLQ-L-MARC-ANDRÉ » : le prénom connu ailleurs dans le classeur est voilé', () => {
+  it('« TBLQ-L-MARC-ANDRÉ » : le prénom connu ailleurs dans le classeur est masqué', () => {
     const t = 'Nom Employé\tNom de la table\nMarc-André Gagnon\t190 CHAUDRONNIER TBLQ-L-MARC-ANDRÉ GAGNON-03';
-    const r = voile(t);
+    const r = masquer(t);
     assert.ok(!/MARC|GAGNON/i.test(r), r);
     assert.match(r, /TBLQ-L-\[PERSONNE_\d+\]/);
   });
@@ -39,31 +39,31 @@ describe('numéros techniques : ni NAS ni matricule', () => {
     assert.deepEqual(types('Employé SCH040 absent', { connus }), ['MATRICULE:SCH040']);
   });
 
-  it('un vrai NAS reste voilé, avec ou sans mot-clé', () => {
+  it('un vrai NAS reste masqué, avec ou sans mot-clé', () => {
     assert.deepEqual(types('NAS : 130 500 028'), ['NAS:130 500 028']);
     assert.deepEqual(types('Son numéro est le 130 500 028.'), ['NAS:130 500 028']);
   });
 });
 
 describe('lignes de catalogue : pas de noms dans les descriptions', () => {
-  it('libellé bilingue en majuscules : rien n’est voilé ni gardé dans le coffre', () => {
+  it('libellé bilingue en majuscules : rien n’est masqué ni gardé dans le coffre', () => {
     const coffre = new Coffre();
     const t =
       'Description\tQté\nVERIN JACK PLAT / FLAT BODY JACK HYDRAULIC\t2.00 UN\nCOUTEAU LAME PLAT RÉTRACTABLE\t1.00 UN';
-    assert.equal(voile(t, coffre), normaliser(t));
+    assert.equal(masquer(t, coffre), normaliser(t));
     assert.deepEqual(coffre.connus(), []);
   });
 
   it('« prénom + mot » en majuscules n’entre plus dans le coffre', () => {
     const coffre = new Coffre();
-    voile('ACHAT JACK PLAT', coffre);
+    masquer('ACHAT JACK PLAT', coffre);
     assert.deepEqual(coffre.connus(), []);
-    assert.equal(voile('LAVE VITRE PLAT', coffre), 'LAVE VITRE PLAT');
+    assert.equal(masquer('LAVE VITRE PLAT', coffre), 'LAVE VITRE PLAT');
   });
 
   it('« NOM, Prénom » en majuscules reste fiable', () => {
     const coffre = new Coffre();
-    voile('Payé à TREMBLAY, JULIE', coffre);
+    masquer('Payé à TREMBLAY, JULIE', coffre);
     assert.equal(coffre.connus().length, 1);
   });
 
@@ -73,12 +73,12 @@ describe('lignes de catalogue : pas de noms dans les descriptions', () => {
 });
 
 describe('notes de kilométrage : le mot avant la distance est un lieu', () => {
-  it('ville absente de la liste ou nom connu : pas voilé devant « NNN KM »', () => {
+  it('ville absente de la liste ou nom connu : pas masqué devant « NNN KM »', () => {
     const t = 'Note\tTaux\nTR - TIMMINS 35 KM / LATUQUE 160 KM / DUBUC 335 KM\t0,55';
     assert.deepEqual(types(t, { connus: ['Pierre Dubuc'] }), []);
   });
 
-  it('un nom suivi d’autre chose reste voilé', () => {
+  it('un nom suivi d’autre chose reste masqué', () => {
     assert.deepEqual(types('Approuvé par Pierre Dubuc pour 35 KM'), ['PERSONNE:Pierre Dubuc']);
   });
 });
@@ -98,7 +98,7 @@ describe('grille de taux (OCR)', () => {
       ],
     });
     assert.equal(
-      voile('Contremaître Tuvauteur  Pipefitter Foreman', coffre),
+      masquer('Contremaître Tuvauteur  Pipefitter Foreman', coffre),
       'Contremaître Tuvauteur  Pipefitter Foreman',
     );
   });
@@ -109,7 +109,7 @@ describe('grille de taux (OCR)', () => {
 
   it('nom d’entreprise mal lu par l’OCR : même jeton que le nom connu', () => {
     const t = '--- page 1 (OCR) ---\nMagasinier atelier Groupe Vexo-T inc.   Storekeeper workshop Groune Vexo-T';
-    const r = voile(t);
+    const r = masquer(t);
     assert.ok(!/Groune|Vexo-T/.test(r), r);
     assert.equal(new Set(r.match(/\[ORGANISATION_\d+\]/g)).size, 1);
   });
@@ -121,7 +121,7 @@ describe('grille de taux (OCR)', () => {
     );
   });
 
-  it('adresse sans mot de voie, suivie d’une ville : voilée en entier', () => {
+  it('adresse sans mot de voie, suivie d’une ville : masquée en entier', () => {
     assert.deepEqual(types('4536, L-F Tremblay, Saguenay'), ['ADRESSE:4536, L-F Tremblay']);
     assert.deepEqual(
       types('Siège : 4536, Laflèche Est (Québec) G7H 1A1').filter((x) => x.startsWith('ADRESSE')),
@@ -137,8 +137,8 @@ describe('grille de taux (OCR)', () => {
   });
 });
 
-describe('texte déjà voilé', () => {
-  it('l’en-tête des copies et les jetons existants ne sont jamais re-voilés', () => {
+describe('texte déjà masqué', () => {
+  it('l’en-tête des copies et les jetons existants ne sont jamais re-masqués', () => {
     const coffre = Coffre.depuisJSON({
       version: 1,
       entrees: [
@@ -146,15 +146,18 @@ describe('texte déjà voilé', () => {
       ],
     });
     const t =
-      '<!-- Copie voilée par voile ; les jetons comme [PERSONNE_1] remplacent les renseignements personnels. -->\n\nBonjour [PERSONNE_2].';
-    assert.equal(voile(t, coffre), t);
+      '<!-- Copie masquée par aliasqc ; les jetons comme [PERSONNE_1] remplacent les renseignements personnels. -->\n\nBonjour [PERSONNE_2].';
+    assert.equal(masquer(t, coffre), t);
+    // Les copies faites par voile, dont aliasqc est dérivé, portent l'ancien en-tête.
+    const ancienne = t.replace('Copie masquée par aliasqc', 'Copie voilée par voile');
+    assert.equal(masquer(ancienne, coffre), ancienne);
   });
 });
 
 describe('diagnostic', () => {
   it('le coffre garde la source de chaque détection', () => {
     const coffre = new Coffre();
-    voile('Nom\tTaux\nJulie Tremblay\t12', coffre);
+    masquer('Nom\tTaux\nJulie Tremblay\t12', coffre);
     assert.equal(coffre.entrees()[0]?.source, 'colonne');
   });
 });
@@ -162,7 +165,7 @@ describe('diagnostic', () => {
 describe('deuxième revue', () => {
   it('« RIO TINTO 491 KM » : le lieu reste en clair en entier, même connu comme « Rio Tinto »', () => {
     const t = 'Note\tTaux\nTR - RIO TINTO 491 KM\t0,55\nVisite usine Rio Tinto demain\t0';
-    const r = voile(t);
+    const r = masquer(t);
     assert.match(r, /TR - RIO TINTO 491 KM/);
   });
 
@@ -182,12 +185,12 @@ describe('deuxième revue', () => {
     });
     const t =
       'Note\tTaux\nTR - KRUGER 35 KM / LATUQUE 160 KM\t1\nSHERBROOKE KRUGER 157 KM RAYONIER 703 km\t2\nBUS ST APOLINNAIRE EST ENTRE LEVIS ET KRUGER\t3';
-    assert.equal(voile(t, coffre), t);
+    assert.equal(masquer(t, coffre), t);
   });
 
   it('une vraie personne (colonne de noms) avant une distance n’est pas apprise comme lieu', () => {
     const t = 'Nom\tNote\nPierre Dubuc\tDUBUC 35 KM\nJulie Roy\tvu par Dubuc';
-    assert.match(voile(t), /vu par \[(?:NOM_|PRENOM_)?PERSONNE_\d+\]/);
+    assert.match(masquer(t), /vu par \[(?:NOM_|PRENOM_)?PERSONNE_\d+\]/);
   });
 
   it('pouces et fractions : ligne d’article, même pour un mot propagé d’un ancien coffre', () => {
@@ -195,7 +198,7 @@ describe('deuxième revue', () => {
       version: 1,
       entrees: [{ jeton: '[PERSONNE_61]', type: 'PERSONNE', valeur: 'BLUE', canonique: 'blue', fiable: true }],
     });
-    assert.equal(voile('1 1/2" BLUE GUARD', coffre), '1 1/2" BLUE GUARD');
+    assert.equal(masquer('1 1/2" BLUE GUARD', coffre), '1 1/2" BLUE GUARD');
     assert.deepEqual(types('1 1/2" BLUE GUARD'), []);
   });
 
@@ -212,7 +215,7 @@ describe('deuxième revue', () => {
         },
       ],
     });
-    assert.equal(voile('Contremaître Tuvauteur  Pinfit Foreman', coffre), 'Contremaître Tuvauteur  Pinfit Foreman');
+    assert.equal(masquer('Contremaître Tuvauteur  Pinfit Foreman', coffre), 'Contremaître Tuvauteur  Pinfit Foreman');
   });
 
   it('adresse avec initiales de voie, sans ville sur la ligne', () => {

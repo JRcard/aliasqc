@@ -8,7 +8,7 @@ import { traiterMessage, VERSIONS } from '../src/cli/mcp.ts';
 import { pdf } from './outils/documents.ts';
 
 const racine = join(import.meta.dirname, '..');
-const temp = mkdtempSync(join(tmpdir(), 'voile-protocole-'));
+const temp = mkdtempSync(join(tmpdir(), 'aliasqc-protocole-'));
 after(() => rmSync(temp, { recursive: true, force: true }));
 const options = { coffre: join(temp, 'coffre.json'), version: '9.9.9', modele: false };
 
@@ -62,7 +62,7 @@ describe('MCP, époque moderne (2026-07-28) : sans état, version dans chaque re
     assert.ok((r.result?.['supportedVersions'] as string[]).includes('2026-07-28'));
     assert.deepEqual(r.result?.['capabilities'], { tools: {} });
     assert.deepEqual((r.result?.['_meta'] as Record<string, unknown>)['io.modelcontextprotocol/serverInfo'], {
-      name: 'voile',
+      name: 'aliasqc',
       version: '9.9.9',
     });
     assert.match(String(r.result?.['instructions']), /lire/);
@@ -153,7 +153,7 @@ describe('MCP : progression et annulation', () => {
 
   it('annulation : la copie s’arrête au fichier suivant, aucune réponse ni progression ensuite', async () => {
     const source = join(temp, 'a-copier');
-    const vers = join(temp, 'a-copier-voile');
+    const vers = join(temp, 'a-copier-masque');
     const { mkdirSync, readdirSync, existsSync } = await import('node:fs');
     mkdirSync(source);
     for (let k = 1; k <= 5; k++) writeFileSync(join(source, `note${k}.txt`), `Dossier de Julie Tremblay no ${k}`);
@@ -285,7 +285,7 @@ describe('MCP par stdio : annulation réelle', () => {
     const { createInterface } = await import('node:readline');
     const { mkdirSync, readdirSync, existsSync } = await import('node:fs');
     const source = join(temp, 'stdio-docs');
-    const vers = join(temp, 'stdio-docs-voile');
+    const vers = join(temp, 'stdio-docs-masque');
     mkdirSync(source);
     for (let k = 0; k < 200; k++) writeFileSync(join(source, `note${k}.txt`), `Dossier de Julie Tremblay no ${k}`);
 
