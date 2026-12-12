@@ -12,8 +12,9 @@ import { resoudreChemin } from './chemins.ts';
 import { DOCUMENTS, extraireDocument } from './extraire.ts';
 import { traiterEvenement } from './hook.ts';
 import { ajouterJamais, cheminJamais, lireJamais } from './jamais-fichier.ts';
-import { cheminReglages, desinstaller, installer } from './installation.ts';
+import { cheminReglages, desinstaller, installer, remplacerVoile, voilePresent } from './installation.ts';
 import { lancerServeurMcp } from './mcp.ts';
+import { dossierAliasqc } from './protection.ts';
 
 const VERSION: string = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
 
@@ -36,9 +37,11 @@ Utilisation :
 
 Avec Claude Code :
   aliasqc installer    [--commande "aliasqc"] [--reglages s] [--avec-hook] [--sans-mcp] [--sans-modele]
+                       [--remplacer-voile]
                                      ajoute l'outil aliasqc (MCP) ; --avec-hook : ajoute aussi le hook
                                      qui bloque la lecture directe des documents et fichiers sensibles ;
-                                     télécharge le modèle (sauf --sans-modele, retenu ensuite)
+                                     télécharge le modèle (sauf --sans-modele, retenu ensuite) ;
+                                     --remplacer-voile : retire voile et reprend ses données (~/.voile)
   aliasqc desinstaller [--reglages s] [--sans-mcp]
                                      retire tout ce qu’aliasqc a ajouté
   aliasqc mcp                          serveur MCP (lancé par Claude Code)
@@ -180,6 +183,7 @@ async function main(argv: string[]): Promise<number> {
       'sans-mcp': { type: 'boolean' },
       'avec-hook': { type: 'boolean' },
       'sans-modele': { type: 'boolean' },
+      'remplacer-voile': { type: 'boolean' },
       vers: { type: 'string' },
       substituts: { type: 'boolean' },
       json: { type: 'boolean' },
@@ -304,11 +308,25 @@ async function main(argv: string[]): Promise<number> {
       }
 
     case 'installer': {
+      const reglages = cheminReglages(values.reglages);
+      let hook = values['avec-hook'] ?? false;
+      if (values['remplacer-voile']) {
+        const remplacement = remplacerVoile({ reglages, mcp: !values['sans-mcp'], dossierAliasqc: dossierAliasqc() });
+        process.stderr.write(remplacement.lignes.join('\n') + '\n');
+        if (remplacement.avaitHook && !hook) {
+          hook = true; // même protection qu'avant
+          process.stderr.write('voile avait son hook : celui d’aliasqc le remplace.\n');
+        }
+      } else if (voilePresent(reglages)) {
+        process.stderr.write(
+          'voile semble installé sur ce poste : deux outils de masquage donneraient des jetons différents à la même personne. Relancez avec --remplacer-voile pour le remplacer par aliasqc.\n',
+        );
+      }
       const rapport = installer({
-        reglages: cheminReglages(values.reglages),
+        reglages,
         commande: values.commande ?? 'aliasqc',
         mcp: !values['sans-mcp'],
-        hook: values['avec-hook'] ?? false,
+        hook,
       });
       process.stderr.write(rapport.lignes.join('\n') + '\n');
       if (values['sans-modele']) {
@@ -329,6 +347,10 @@ async function main(argv: string[]): Promise<number> {
         }
       }
       if (rapport.aFaire) process.stderr.write(`\nEnregistrez le serveur MCP à la main :\n${rapport.aFaire}\n`);
+      if (values['remplacer-voile'])
+        process.stderr.write(
+          '\nLa commande voile reste installée : retirez-la avec « npm uninstall -g @hykocx/voile » si vous n’en avez plus besoin.\n',
+        );
       process.stderr.write('\nRedémarrez Claude Code pour activer aliasqc.\n');
       return rapport.aFaire ? 1 : 0;
     }

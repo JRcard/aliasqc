@@ -10,6 +10,8 @@ Première version d'aliasqc, dérivé de [voile](https://git.hyko.cx/hykocx/voil
 - **« voiler » devient « masquer »** dans les messages et la documentation : copies masquées, lecture masquée. Le dossier de sortie par défaut d'une copie : `<source>-masque`.
 - Les copies faites par voile (en-tête « Copie voilée par voile ») sont toujours reconnues : leur texte n'est jamais masqué une seconde fois.
 
+- **`aliasqc installer --remplacer-voile`** : sur un poste qui a déjà voile, retire son serveur MCP, ses permissions, ses règles de refus et son hook (remplacé par celui d'aliasqc), et reprend `~/.voile` (coffre, liste « jamais », modèle). Deux coffres ne se fusionnent jamais. Sans l'option, l'installation signale voile.
+
 ### Repris de voile
 
 - **Le hook ne prend plus « Claude » pour une personne** (`CLAUDE.md`, `CLAUDE.local.md`, « Claude Code ») et ne cherche que les identifiants dans ces fichiers ; il respecte `~/.aliasqc/jamais.txt`. Correctif de hykocx (son commit `6c31d2d`), adapté au hook élargi.

@@ -122,6 +122,14 @@ Le serveur MCP comprend les deux époques du protocole : la version 2026-07-28, 
 
 Le serveur MCP est enregistré avec `claude mcp add --scope user`. La permission, les règles de refus (et le hook, s'il est demandé) vont dans `~/.claude/settings.json`, à côté de vos réglages existants (une copie est gardée dans `settings.json.aliasqc.bak`).
 
+**voile déjà installé ?** aliasqc en est dérivé : garder les deux donnerait deux coffres, et des jetons différents pour la même personne. Remplacez-le :
+
+```
+aliasqc installer --remplacer-voile
+```
+
+Son serveur MCP, sa permission, ses règles de refus et son hook sont retirés (le hook d'aliasqc prend sa place s'il y en avait un), et `~/.voile` devient `~/.aliasqc` : le coffre, la liste « jamais » et le modèle sont repris tels quels. Ce qui existe déjà des deux côtés, comme deux coffres, n'est jamais fusionné : celui de voile reste dans `~/.voile`. Sans l'option, `aliasqc installer` signale seulement voile. La commande `voile` elle-même reste installée : `npm uninstall -g @hykocx/voile` la retire.
+
 Pour tout retirer :
 
 ```
