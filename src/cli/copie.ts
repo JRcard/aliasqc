@@ -4,7 +4,8 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'n
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { Coffre, normaliser, pose } from '../core/index.ts';
-import type { Entite } from '../core/index.ts';
+import type { Controle, Entite } from '../core/index.ts';
+import { estAutorise, noterRapport } from './verrou.ts';
 import { analyser } from './analyse.ts';
 import { DOCUMENTS, estBinaire, extraireDocument } from './extraire.ts';
 import { lettreColonne } from './lecture.ts';
@@ -48,6 +49,7 @@ interface Masquage {
   /** Jeton posé pour chaque entité (même ordre). */
   jetons: string[];
   avertissement?: string;
+  controle?: Controle;
 }
 
 /** Liste les fichiers d'un dossier (sans .git ni dossiers cachés, ni le dossier de sortie). */
@@ -271,6 +273,7 @@ export async function copier(source: string, o: OptionsCopie): Promise<RapportFi
       entites: r.entites,
       jetons: r.jetons,
       ...(a.avertissement ? { avertissement: a.avertissement } : {}),
+      ...(r.controle ? { controle: r.controle } : {}),
     };
   };
   /** Un nom de fichier peut contenir un nom : « Paie Julie Tremblay.xlsx ». Dossiers compris. */
@@ -316,6 +319,14 @@ export async function copier(source: string, o: OptionsCopie): Promise<RapportFi
       } else {
         rapport.statut = 'ignore';
         rapport.notes.push('format non pris en charge (image, binaire) : non copié');
+        continue;
+      }
+      if (v.controle) noterRapport(chemin, v.controle, v.source.length);
+      if (v.controle?.verdict === 'insuffisant' && !estAutorise(chemin)) {
+        rapport.statut = 'refuse';
+        rapport.notes.push(
+          `masquage insuffisant (${v.controle.motif}) : non copié ; l'utilisateur seul peut passer outre, dans un terminal (aliasqc autoriser)`,
+        );
         continue;
       }
       if (v.avertissement) rapport.notes.push(v.avertissement);

@@ -1,7 +1,8 @@
 import { Coffre } from './coffre.ts';
 import type { RoleLie } from './coffre.ts';
+import { controler, type Controle } from './controle.ts';
 import { detecter } from './detecter.ts';
-import { canoniqueNom } from './noms/pli.ts';
+import { canoniqueNom, plier } from './noms/pli.ts';
 import { normaliser } from './normaliser.ts';
 import type { Detecteur, Entite } from './types.ts';
 
@@ -13,6 +14,8 @@ export interface OptionsPose {
   supplementaires?: readonly Entite[];
   /** Mots à ne jamais masquer comme nom ou entreprise. */
   jamais?: Iterable<string>;
+  /** Faux : pas de contrôle du masquage (aucun suspect masqué en plus, pas de verdict). */
+  controle?: boolean;
 }
 
 export interface ResultatPose {
@@ -23,6 +26,8 @@ export interface ResultatPose {
   /** Jeton posé pour chaque entité (même ordre que `entites`). */
   jetons: string[];
   coffre: Coffre;
+  /** Contrôle du masquage : verdict, suspects forts (masqués, jetons [SUSPECT_n]) et signaux faibles. */
+  controle?: Controle;
 }
 
 const mots = (v: string) => v.split(/[\s,]+/).filter(Boolean);
@@ -80,12 +85,30 @@ function liens(entites: readonly Entite[]): Map<Entite, { parent: Entite; role: 
 export function pose(texte: string, options: OptionsPose = {}): ResultatPose {
   const coffre = options.coffre ?? new Coffre();
   const source = normaliser(texte);
-  const entites = detecter(source, {
+  const jamais = options.jamais ? [...options.jamais] : undefined;
+  const detectees = detecter(source, {
     ...(options.detecteurs ? { detecteurs: options.detecteurs } : {}),
     ...(options.supplementaires ? { supplementaires: options.supplementaires } : {}),
-    ...(options.jamais ? { jamais: options.jamais } : {}),
+    ...(jamais ? { jamais } : {}),
     connus: coffre.connus(),
   });
+  // Les suspects forts du contrôle sont masqués eux aussi ; ils ne chevauchent jamais une entité trouvée.
+  const controle = options.controle === false ? undefined : controler(source, detectees, jamais);
+  const entites: Entite[] = [
+    ...detectees,
+    ...(controle?.forts ?? []).map((s) => {
+      const valeur = source.slice(s.debut, s.fin);
+      return {
+        type: 'SUSPECT',
+        debut: s.debut,
+        fin: s.fin,
+        valeur,
+        canonique: plier(valeur).toLowerCase().replace(/\s+/g, ' ').trim(),
+        fiable: false,
+        source: `controle-${s.raison}`,
+      } satisfies Entite;
+    }),
+  ].sort((a, b) => a.debut - b.debut);
 
   const lies = liens(entites);
   const jetonDe = (e: Entite) => coffre.jetonPour(e.type, e.valeur, e.canonique, e.fiable, e.source);
@@ -102,5 +125,5 @@ export function pose(texte: string, options: OptionsPose = {}): ResultatPose {
   });
   sortie += source.slice(curseur);
 
-  return { texte: sortie, entites, jetons, coffre };
+  return { texte: sortie, entites, jetons, coffre, ...(controle ? { controle } : {}) };
 }

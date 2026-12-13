@@ -139,6 +139,8 @@ function sousCommandes(commande: string): string[][] {
 
 /** « aliasqc leve », « node …/cli/index.ts leve » : affiche les vraies valeurs. */
 const LEVE = /(?:^|[\s;&|(])(?:aliasqc(?:\.cmd|\.ps1)?|[^\s"']*cli[\\/]index\.[jt]s)["']?\s+leve\b/i;
+/** « aliasqc autoriser » : réservé à l'utilisateur, qui décide seul de passer outre au contrôle du masquage. */
+const AUTORISER = /(?:^|[\s;&|(])(?:aliasqc(?:\.cmd|\.ps1)?|[^\s"']*cli[\\/]index\.[jt]s)["']?\s+autoriser\b/i;
 /** Un chemin qui passe par le dossier ~/.aliasqc (« ~/.aliasqc/coffre.json », « %USERPROFILE%\.aliasqc »). */
 const DOSSIER_ALIASQC = /(?:^|[\s"'=:(\\/])\.aliasqc(?:[\\/"'\s]|$)/i;
 
@@ -150,6 +152,11 @@ function verifierCommande(commande: string, cwd: string | undefined): ReponseHoo
   if (LEVE.test(commande)) {
     return refuser(
       "« aliasqc leve » affiche les vraies valeurs. Pour produire un fichier avec les vraies valeurs, utilise l'outil mcp__aliasqc__ecrire : elles y sont remises sans que tu les voies.",
+    );
+  }
+  if (AUTORISER.test(commande)) {
+    return refuser(
+      "« aliasqc autoriser » est réservé à l'utilisateur : lui seul décide de lire un fichier au masquage jugé insuffisant. Montre-lui le motif du refus.",
     );
   }
   for (const [programme = '', ...args] of sousCommandes(commande)) {

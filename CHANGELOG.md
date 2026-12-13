@@ -1,5 +1,18 @@
 # Changements
 
+## 0.3.0 — 2026-12-13
+
+### Le contrôle du masquage
+
+Motif : sur une liste de dossiers d'un cabinet (CSV, 198 lignes), des renseignements restaient en clair : syndicats de copropriété dans la colonne des parties adverses, sigles d'organismes, assureurs et employeurs entre parenthèses, ville avant le code postal, domaine du cabinet dans les chemins. Un contrôle fait par l'IA vient trop tard : elle a déjà reçu le texte.
+
+- **Suspects forts masqués** (`[SUSPECT_n]`) après la détection : cellule en clair dans une colonne de noms (repérée par son contenu, quel que soit l'en-tête), organisme ou assureur, texte entre parenthèses après un nom masqué.
+- **Signaux faibles comptés** (laissés en clair) : ville avant un code postal, sigle, nom de domaine, titre professionnel.
+- **Verdict** : suffisant, suspects masqués, ou insuffisant. Insuffisant (plus de 20 % d'une colonne de noms en clair, ou plus de 40 suspects forts) : `lire`, `tableau` et `copier` refusent le fichier, avec un motif sans valeur.
+- **`aliasqc autoriser <fichier>`** : l'utilisateur seul passe outre (terminal obligatoire, confirmation, règle de refus `Bash(aliasqc autoriser)`, refus du hook) ; à refaire si le fichier change.
+- **`aliasqc rapports`** : le journal des contrôles (`~/.aliasqc/rapports.jsonl`), sans valeur ni chemin.
+- Les tests écrivent rapports et autorisations dans un dossier temporaire (`test/outils/isoler.ts`).
+
 ## 0.2.0 — 2026-12-12
 
 Première version d'aliasqc, dérivé de [voile](https://git.hyko.cx/hykocx/voile) 0.1.0, de hykocx (licence MIT), à partir de son commit `8413191`.

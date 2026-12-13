@@ -130,6 +130,8 @@ describe('installer / desinstaller', () => {
       'Edit(~/.aliasqc/**)',
       'Bash(aliasqc leve)',
       'Bash(aliasqc leve *)',
+      'Bash(aliasqc autoriser)',
+      'Bash(aliasqc autoriser *)',
     ]);
     assert.equal(installe.hooks.PreToolUse[1].hooks[0].command, 'aliasqc hook');
 

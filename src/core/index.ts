@@ -13,3 +13,5 @@ export { leve } from './leve.ts';
 export { normaliser } from './normaliser.ts';
 export { pose } from './pose.ts';
 export * as detecteurs from './detecteurs/index.ts';
+export { controler, decrireRapport, SEUILS } from './controle.ts';
+export type { Controle, LigneRapport, Raison, Signal, Verdict } from './controle.ts';

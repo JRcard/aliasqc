@@ -13,6 +13,8 @@ import { appartientAAliasqc } from './protection.ts';
 import { valider, type Schema } from './schema.ts';
 import { avecAnnulation, etape, verifier, type Suivi } from './suivi.ts';
 import { interrogerTableau } from './tableau.ts';
+import { estAutorise, lignesControle, messageRefus, noterRapport } from './verrou.ts';
+import type { Controle } from '../core/index.ts';
 import { normaliser } from '../core/index.ts';
 
 const INSTRUCTIONS = `aliasqc protège les renseignements personnels et confidentiels (noms de personnes et d'entreprises, matricules, NAS, RAMQ, courriels, téléphones, codes postaux, cartes de crédit).
@@ -23,6 +25,8 @@ const INSTRUCTIONS = `aliasqc protège les renseignements personnels et confiden
 - Si « lire » échoue sur un PDF scanné, ne le lis pas autrement (pas de Read, pas d'image) : explique-le à l'utilisateur.
 - Le texte reçu contient des jetons comme [PERSONNE_1], [ORGANISATION_2] ou [NAS_1] à la place des vraies valeurs. Garde-les exactement tels quels, ne les invente pas, ne les modifie pas.
 - [NOM_PERSONNE_1] est le nom de famille seul de [PERSONNE_1], et [PRENOM_PERSONNE_1] son prénom seul : c'est la même personne. Deux jetons [PERSONNE_n] différents peuvent quand même désigner la même personne (nom écrit seul, ou dans un autre document).
+- [SUSPECT_n] : un renseignement probable que le contrôle d’aliasqc a masqué en plus ; c'est un jeton comme les autres.
+- Si « lire », « tableau » ou « copier » refuse un fichier pour masquage insuffisant, ne le lis jamais autrement (ni Read, ni shell, ni autre outil) : montre le motif à l'utilisateur ; lui seul peut le débloquer, dans un terminal.
 - Pour produire un fichier à partir de ces données, utilise l'outil « ecrire » d’aliasqc : il remet les vraies valeurs sur le poste de l'utilisateur, sans que tu les voies.
 - Ne cherche jamais à lire le coffre d’aliasqc ni le dossier ~/.aliasqc, et ne lance pas « aliasqc leve » : ils contiennent ou affichent les vraies valeurs.`;
 
@@ -196,6 +200,8 @@ interface Lecture {
   pagesOcr: number[];
   rangees?: (number | undefined)[];
   avertissement?: string;
+  /** Contrôle du masquage (verdict et rapport sans valeur). */
+  controle?: Controle;
 }
 
 /**
@@ -288,7 +294,9 @@ async function lireMasque(
         pagesOcr: doc.pagesOcr,
         ...(doc.rangees ? { rangees: doc.rangees } : {}),
         ...(a.avertissement ? { avertissement: a.avertissement } : {}),
+        ...(r.controle ? { controle: r.controle } : {}),
       };
+      if (r.controle) noterRapport(chemin, r.controle, a.source.length);
       mettreEnCache(chemin, { cle, lecture });
       return lecture;
     })();
@@ -328,6 +336,8 @@ async function appelerOutil(
 
   if (nom === 'lire') {
     const r = await lireMasque(chemin, cheminC, options, suivi);
+    const autorise = r.controle?.verdict === 'insuffisant' && estAutorise(chemin);
+    if (r.controle?.verdict === 'insuffisant' && !autorise) return texte(messageRefus(chemin, r.controle), true);
     const morceau = extraire(r.texte, {
       ...(typeof args['feuille'] === 'string' ? { feuille: args['feuille'] } : {}),
       ...(typeof args['ligne_debut'] === 'number' ? { ligneDebut: args['ligne_debut'] } : {}),
@@ -348,6 +358,7 @@ async function appelerOutil(
         ? [`[aliasqc] Page(s) ${r.pagesOcr.join(', ')} lue(s) par OCR : vérifie les chiffres, l'OCR peut se tromper.`]
         : []),
       ...(r.avertissement ? [`[aliasqc] Attention : ${r.avertissement}. Des noms peuvent rester visibles.`] : []),
+      ...(r.controle ? lignesControle(r.controle, autorise) : []),
       ...morceau.notes.map((n) => `[aliasqc] ${n}`),
     ].join('\n');
     return texte(`${entete}\n\n${morceau.texte}`);
@@ -355,6 +366,8 @@ async function appelerOutil(
 
   if (nom === 'tableau') {
     const r = await lireMasque(chemin, cheminC, options, suivi);
+    if (r.controle?.verdict === 'insuffisant' && !estAutorise(chemin))
+      return texte(messageRefus(chemin, r.controle), true);
     const liste = <T>(v: unknown) => (Array.isArray(v) ? (v as T[]) : undefined);
     const resultat = interrogerTableau(r.source, r.texte, lireCoffre(cheminC) ?? new Coffre(), {
       ...(typeof args['feuille'] === 'string' ? { feuille: args['feuille'] } : {}),

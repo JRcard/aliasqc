@@ -45,6 +45,8 @@ export const REGLES_REFUS = [
   'Edit(~/.aliasqc/**)',
   'Bash(aliasqc leve)',
   'Bash(aliasqc leve *)',
+  'Bash(aliasqc autoriser)',
+  'Bash(aliasqc autoriser *)',
 ];
 
 const estAliasqc = (commande: string) =>

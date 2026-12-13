@@ -15,6 +15,9 @@ import { ajouterJamais, cheminJamais, lireJamais } from './jamais-fichier.ts';
 import { cheminReglages, desinstaller, installer, remplacerVoile, voilePresent } from './installation.ts';
 import { lancerServeurMcp } from './mcp.ts';
 import { dossierAliasqc } from './protection.ts';
+import { autoriser, cheminRapports, lireRapports } from './verrou.ts';
+import { decrireRapport } from '../core/index.ts';
+import { createInterface } from 'node:readline/promises';
 
 const VERSION: string = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
 
@@ -29,6 +32,10 @@ Utilisation :
                                      copies masquées (Excel et CSV au même format, PDF et Word en .md),
                                      par exemple pour un dépôt git ; les originaux ne sont jamais modifiés
   aliasqc modele                       télécharge ou vérifie le modèle des noms (110 Mo) et l'OCR français
+  aliasqc rapports [--json]            rapports du contrôle du masquage (sans aucune valeur)
+  aliasqc autoriser <fichier>          lit ou copie quand même un fichier au masquage jugé insuffisant
+                                     (dans un terminal seulement, avec confirmation ; les suspects
+                                     repérés restent masqués ; à refaire si le fichier change)
   aliasqc coffre liste                 entrées du coffre (aperçus seulement)
   aliasqc coffre retirer <valeur|jeton> [--jamais]
                                      retire une entrée ; --jamais : ne plus jamais la masquer
@@ -271,6 +278,51 @@ async function main(argv: string[]): Promise<number> {
           `Coffre : ${coffreChemin} (gardez-le hors du dépôt). Relisez les copies avant de les commiter : un nom raté reste dans l'historique git.\n`,
       );
       return refuses > 0 ? 1 : 0;
+    }
+
+    case 'rapports': {
+      const rapports = lireRapports();
+      if (values.json) {
+        process.stdout.write(JSON.stringify(rapports, null, 2) + '\n');
+        return 0;
+      }
+      if (rapports.length === 0) {
+        process.stderr.write(`Aucun rapport (${cheminRapports()}).\n`);
+        return 0;
+      }
+      // Ni valeur ni chemin : cette sortie peut être lue par une IA.
+      for (const r of rapports) {
+        const forts = decrireRapport(r.signaux, 'fort');
+        const faibles = decrireRapport(r.signaux, 'faible');
+        process.stdout.write(
+          `${r.date.slice(0, 16).replace('T', ' ')}  ${r.fichier}${r.extension}  ${r.verdict}${r.motif ? ` — ${r.motif}` : ''}\n` +
+            (forts ? `    forts : ${forts}\n` : '') +
+            (faibles ? `    faibles : ${faibles}\n` : ''),
+        );
+      }
+      return 0;
+    }
+
+    case 'autoriser': {
+      if (!fichier) throw new ErreurUtilisateur('Indiquez le fichier : aliasqc autoriser <fichier>');
+      const chemin = resoudreChemin(fichier);
+      if (!existsSync(chemin)) throw new ErreurUtilisateur(`Fichier introuvable : ${fichier}`);
+      // Une IA qui lance des commandes n'a pas de terminal : c'est ce qui réserve l'autorisation à l'utilisateur.
+      if (!process.stdin.isTTY || !process.stdout.isTTY)
+        throw new ErreurUtilisateur('« aliasqc autoriser » se lance dans un terminal, par l’utilisateur lui-même.');
+      const question = createInterface({ input: process.stdin, output: process.stdout });
+      const reponse = await question.question(
+        `Le contrôle d'aliasqc juge le masquage de ce fichier insuffisant : des renseignements peuvent rester visibles par l'IA.\n` +
+          `Autoriser quand même sa lecture et sa copie (les suspects repérés restent masqués) ? Tapez « oui » : `,
+      );
+      question.close();
+      if (reponse.trim().toLowerCase() !== 'oui') {
+        process.stderr.write('Rien n’a été autorisé.\n');
+        return 1;
+      }
+      autoriser(chemin);
+      process.stderr.write('Autorisé, tant que le fichier ne change pas.\n');
+      return 0;
     }
 
     case 'oublie':

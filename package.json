@@ -1,6 +1,6 @@
 {
   "name": "aliasqc",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "L'IA voit le texte, pas les personnes. Pseudonymisation locale pour le Québec.",
   "type": "module",
   "license": "MIT",
@@ -50,7 +50,7 @@
     "check": "tsc -p tsconfig.json && tsc -p src/core/tsconfig.json",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "node --test \"test/**/*.test.ts\"",
+    "test": "node --import ./test/outils/isoler.ts --test \"test/**/*.test.ts\"",
     "eval": "node eval/evaluer.ts",
     "aliasqc": "node src/cli/index.ts",
     "prepublishOnly": "npm run check && npm test && npm run build"

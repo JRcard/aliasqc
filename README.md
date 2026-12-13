@@ -99,7 +99,7 @@ Redémarrez ensuite Claude Code. L'installation ajoute :
   - `copier` : produit des copies masquées d'un fichier ou d'un dossier (voir [Copies masquées](#copies-masquées-pour-un-dépôt-git)) ;
   - `ecrire` : écrit un fichier texte en remettant les vraies valeurs sur votre poste. Claude ne les voit jamais.
 - **La permission** d'utiliser `lire` sans confirmation (la version masquée ne montre rien de sensible). `ecrire` demande toujours votre accord.
-- **Des règles de refus** que Claude Code applique lui-même : `Read(~/.aliasqc/**)`, `Edit(~/.aliasqc/**)` et `Bash(aliasqc leve)`. Claude ne peut ni lire le coffre avec ses outils de fichiers, ni lancer `aliasqc leve`, qui affiche les vraies valeurs. Les outils d'aliasqc refusent aussi de lire ou d'écrire le coffre et le dossier `~/.aliasqc`.
+- **Des règles de refus** que Claude Code applique lui-même : `Read(~/.aliasqc/**)`, `Edit(~/.aliasqc/**)`, `Bash(aliasqc leve)` et `Bash(aliasqc autoriser)`. Claude ne peut ni lire le coffre avec ses outils de fichiers, ni lancer `aliasqc leve`, qui affiche les vraies valeurs, ni passer outre au [contrôle du masquage](#le-contrôle-du-masquage). Les outils d'aliasqc refusent aussi de lire ou d'écrire le coffre et le dossier `~/.aliasqc`.
 
 Claude passe par `aliasqc` parce que l'outil le lui demande, mais rien ne l'y oblige. Pour l'y obliger, ajoutez `--avec-hook` :
 
@@ -251,6 +251,40 @@ Julie Tremblay a signé. Mme Tremblay a rappelé. Julie est partie.
 ```
 
 L'IA voit ainsi qu'il s'agit de la même personne. Le lien ne se fait que s'il n'y a qu'un seul candidat (avec « Julie Tremblay » et « Marc Tremblay », « Tremblay » seul garde un jeton ordinaire), et jamais d'un document à l'autre. Avec `--substituts`, le nom seul devient la même partie du nom fictif.
+
+## Le contrôle du masquage
+
+Aucun détecteur n'est parfait. Après chaque détection, aliasqc cherche ce qui ressemble à un renseignement resté en clair, **avant** que Claude reçoive le texte (`lire`, `tableau`, `copier`, `aliasqc pose`, `aliasqc copie`).
+
+**Suspects forts**, masqués en plus avec un jeton `[SUSPECT_n]` (remis par `ecrire` comme les autres) :
+
+- une cellule en clair dans une colonne dont les autres cellules sont des noms masqués (au moins la moitié de 4 cellules ou plus), quel que soit son en-tête (« Partie adverse ») ;
+- un organisme : « Syndicat de copropriété … », « Université … », « Ministère … », « Ville de … », « Caisse … », « Commission … », un assureur (« … Assurance ») ;
+- un texte entre parenthèses juste après un nom masqué (« [PERSONNE_3] (assureur ou employeur) »).
+
+**Signaux faibles**, laissés en clair et comptés : la ville avant un code postal, un sigle seul dans une cellule ou entre parenthèses, un nom de domaine (hors courriel), un titre professionnel près d'un nom ou d'une adresse.
+
+**Le verdict**, annoncé à Claude en tête de la lecture :
+
+- *suffisant* : aucun suspect fort ;
+- *suspects masqués* : quelques-uns, masqués, et la lecture continue ;
+- *insuffisant* : plus de 20 % des cellules d'une colonne de noms en clair (au moins 3), ou plus de 40 suspects forts dans le document. La détection a manqué quelque chose de systématique : `lire`, `tableau` et `copier` **refusent le fichier**. Claude reçoit seulement le motif, sans aucune valeur.
+
+Vous seul pouvez passer outre, dans un terminal :
+
+```
+aliasqc autoriser chemin/du/fichier.csv
+```
+
+La commande demande de taper « oui » et refuse de tourner sans terminal (une IA qui lance des commandes n'en a pas) ; l'installation ajoute aussi la règle de refus `Bash(aliasqc autoriser)`. L'autorisation vaut tant que le fichier ne change pas, et les suspects repérés restent masqués. Un mot pris à tort pour un suspect : ajoutez-le à `~/.aliasqc/jamais.txt`.
+
+**Les rapports.** Chaque contrôle est noté dans `~/.aliasqc/rapports.jsonl` : la date, une empreinte du chemin (jamais le chemin, qui peut nommer un client), l'extension, le verdict et le nombre de signaux par raison et par colonne. Jamais une valeur. Pour les lire, ou les donner à une IA qui améliore aliasqc :
+
+```
+aliasqc rapports [--json]
+```
+
+Le contrôle repère une partie des trous, pas tous : ce qu'aucun signal ne trahit passe encore.
 
 ## Limites
 
