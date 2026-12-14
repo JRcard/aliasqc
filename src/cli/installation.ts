@@ -23,6 +23,8 @@ export interface OptionsInstallation {
   mcp: boolean;
   /** Vrai : ajoute aussi le hook qui refuse Read sur les documents et les fichiers sensibles. Faux par défaut. */
   hook?: boolean;
+  /** Faux : pas de hook SessionStart qui signale une nouvelle version. Vrai par défaut. */
+  verification?: boolean;
 }
 
 export function cheminReglages(option: string | undefined): string {
@@ -50,7 +52,9 @@ export const REGLES_REFUS = [
 ];
 
 const estAliasqc = (commande: string) =>
-  /(^|[\s/\\])aliasqc(\.js|\.ts)?["']?\s+hook\b|cli[/\\]index\.(js|ts)["']?\s+hook\b/.test(commande);
+  /(^|[\s/\\])aliasqc(\.js|\.ts)?["']?\s+(hook|verifier-mise-a-jour)\b|cli[/\\]index\.(js|ts)["']?\s+(hook|verifier-mise-a-jour)\b/.test(
+    commande,
+  );
 
 /** Retire tout ce qu’aliasqc a ajouté (hooks, permission) ; supprime ce qui devient vide. */
 function retirer(reglages: Reglages): number {
@@ -118,6 +122,13 @@ export function installer(o: OptionsInstallation): Rapport {
       hooks: [{ type: 'command', command: `${o.commande} hook`, timeout: 10 }],
     });
   }
+  if (o.verification ?? true) {
+    reglages.hooks ??= {};
+    (reglages.hooks['SessionStart'] ??= []).push({
+      matcher: 'startup',
+      hooks: [{ type: 'command', command: `${o.commande} verifier-mise-a-jour`, timeout: 15 }],
+    });
+  }
   reglages.permissions ??= {};
   (reglages.permissions.allow ??= []).push(OUTIL_LIRE);
   (reglages.permissions.deny ??= []).push(...REGLES_REFUS);
@@ -125,7 +136,10 @@ export function installer(o: OptionsInstallation): Rapport {
 
   const rapport: Rapport = {
     lignes: [
-      `${o.hook ? 'Hook, permission et règles de refus ajoutés' : 'Permission et règles de refus ajoutées (sans hook)'} dans ${o.reglages}`,
+      `${o.hook ? 'Hook, permission et règles de refus ajoutés' : 'Permission et règles de refus ajoutées (sans hook de lecture)'} dans ${o.reglages}`,
+      (o.verification ?? true)
+        ? 'Nouvelle version signalée au début d’une session (un « git fetch » par jour au plus).'
+        : 'Sans vérification des nouvelles versions.',
       `Claude ne peut pas lire ~/.aliasqc (coffre, réglages) avec ses outils de fichiers, ni lancer « aliasqc leve ».`,
     ],
   };

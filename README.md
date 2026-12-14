@@ -44,10 +44,10 @@ aliasqc installer
 Mettre à jour :
 
 ```
-git pull
-npm install
-npm run build
+aliasqc mettre-a-jour
 ```
+
+La commande fait `git pull`, `npm install` et `npm run build` dans le dossier d'aliasqc (elle refuse si ce dossier a des modifications non commitées), puis demande de redémarrer Claude Code. Vous n'avez pas à y penser : quand une nouvelle version est publiée, Claude vous le dit au début d'une session (voir [Avec Claude Code](#avec-claude-code)). Une version antérieure à 0.4.0 n'a pas cette commande : faites une dernière fois `git pull`, `npm install`, `npm run build`, puis `aliasqc installer` pour ajouter l'avis.
 
 ## Utilisation
 
@@ -99,6 +99,7 @@ Redémarrez ensuite Claude Code. L'installation ajoute :
   - `copier` : produit des copies masquées d'un fichier ou d'un dossier (voir [Copies masquées](#copies-masquées-pour-un-dépôt-git)) ;
   - `ecrire` : écrit un fichier texte en remettant les vraies valeurs sur votre poste. Claude ne les voit jamais.
 - **La permission** d'utiliser `lire` sans confirmation (la version masquée ne montre rien de sensible). `ecrire` demande toujours votre accord.
+- **L'avis de nouvelle version** : un hook `SessionStart` (`aliasqc verifier-mise-a-jour`) fait un `git fetch` dans le dossier d'aliasqc au plus une fois par jour et compare la version publiée sur GitHub à la vôtre. Si elle est plus récente, un message s'affiche au début de la session et Claude vous le signale. Il ne modifie jamais rien, se tait hors ligne et ne bloque jamais Claude Code. Pour ne pas l'avoir : `aliasqc installer --sans-verification`.
 - **Des règles de refus** que Claude Code applique lui-même : `Read(~/.aliasqc/**)`, `Edit(~/.aliasqc/**)`, `Bash(aliasqc leve)` et `Bash(aliasqc autoriser)`. Claude ne peut ni lire le coffre avec ses outils de fichiers, ni lancer `aliasqc leve`, qui affiche les vraies valeurs, ni passer outre au [contrôle du masquage](#le-contrôle-du-masquage). Les outils d'aliasqc refusent aussi de lire ou d'écrire le coffre et le dossier `~/.aliasqc`.
 
 Claude passe par `aliasqc` parce que l'outil le lui demande, mais rien ne l'y oblige. Pour l'y obliger, ajoutez `--avec-hook` :
@@ -120,7 +121,7 @@ Vos propres messages ne sont pas touchés. Dans le chat, Claude parle avec des j
 
 Le serveur MCP comprend les deux époques du protocole : la version 2026-07-28, sans état (version et capacités du client dans chaque requête, `server/discover`), et les versions 2024-11-05 à 2025-11-25, qui commencent par `initialize`. Quand le client le demande, il envoie l'avancement des longs travaux (OCR page par page, copie fichier par fichier), et il s'arrête à l'étape suivante si la demande est annulée. Un paramètre mal nommé ou d'un mauvais type est refusé avec un message qui permet à Claude de corriger son appel (« vouliez-vous dire « ligne_debut » ? »). Les documents lus restent en mémoire pour être relus par morceaux, au plus 32 à la fois.
 
-Le serveur MCP est enregistré avec `claude mcp add --scope user`. La permission, les règles de refus (et le hook, s'il est demandé) vont dans `~/.claude/settings.json`, à côté de vos réglages existants (une copie est gardée dans `settings.json.aliasqc.bak`).
+Le serveur MCP est enregistré avec `claude mcp add --scope user`. La permission, les règles de refus, l'avis de nouvelle version (et le hook de lecture, s'il est demandé) vont dans `~/.claude/settings.json`, à côté de vos réglages existants (une copie est gardée dans `settings.json.aliasqc.bak`).
 
 **voile déjà installé ?** aliasqc en est dérivé : garder les deux donnerait deux coffres, et des jetons différents pour la même personne. Remplacez-le :
 

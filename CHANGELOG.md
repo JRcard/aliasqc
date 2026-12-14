@@ -1,5 +1,14 @@
 # Changements
 
+## 0.4.0 — 2026-12-13
+
+### Les nouvelles versions signalées
+
+Motif : aliasqc s'installe depuis un clone Git sur plusieurs postes. Rien ne disait à un poste qu'une version plus récente était publiée ; il fallait penser à faire `git pull` soi-même.
+
+- **`aliasqc verifier-mise-a-jour`**, hook `SessionStart` ajouté par `aliasqc installer` (sauf `--sans-verification`) : `git fetch` au plus une fois par jour (8 s au plus, état dans `~/.aliasqc/mise-a-jour.json`), puis comparaison de la version de `package.json` sur la branche suivie avec celle du poste. Plus récente : un message à l'utilisateur et une consigne à Claude de le signaler. Ne modifie jamais le clone, muet en cas d'erreur, code 0 toujours. `aliasqc desinstaller` le retire.
+- **`aliasqc mettre-a-jour`** : `git pull --ff-only`, `npm install`, `npm run build` dans le dossier d'aliasqc ; refuse si le clone a des modifications non commitées.
+
 ## 0.3.0 — 2026-12-13
 
 ### Le contrôle du masquage

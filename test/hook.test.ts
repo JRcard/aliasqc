@@ -152,7 +152,7 @@ describe('installer / desinstaller', () => {
   it('sans l’option hook, n’ajoute que la permission et retire un hook déjà installé', () => {
     const reglages = join(temp, 'settings-sans-hook.json');
     installer({ reglages, commande: 'aliasqc', mcp: false, hook: true });
-    installer({ reglages, commande: 'aliasqc', mcp: false });
+    installer({ reglages, commande: 'aliasqc', mcp: false, verification: false });
     assert.deepEqual(JSON.parse(readFileSync(reglages, 'utf8')), {
       permissions: { allow: ['mcp__aliasqc__lire'], deny: REGLES_REFUS },
     });

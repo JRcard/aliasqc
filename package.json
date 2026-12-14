@@ -1,6 +1,6 @@
 {
   "name": "aliasqc",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "L'IA voit le texte, pas les personnes. Pseudonymisation locale pour le Québec.",
   "type": "module",
   "license": "MIT",

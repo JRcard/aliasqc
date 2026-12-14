@@ -14,6 +14,7 @@ import { traiterEvenement } from './hook.ts';
 import { ajouterJamais, cheminJamais, lireJamais } from './jamais-fichier.ts';
 import { cheminReglages, desinstaller, installer, remplacerVoile, voilePresent } from './installation.ts';
 import { lancerServeurMcp } from './mcp.ts';
+import { mettreAJour, sortieHookMiseAJour, verifierMiseAJour } from './mise-a-jour.ts';
 import { dossierAliasqc } from './protection.ts';
 import { autoriser, cheminRapports, lireRapports } from './verrou.ts';
 import { decrireRapport } from '../core/index.ts';
@@ -44,15 +45,18 @@ Utilisation :
 
 Avec Claude Code :
   aliasqc installer    [--commande "aliasqc"] [--reglages s] [--avec-hook] [--sans-mcp] [--sans-modele]
-                       [--remplacer-voile]
+                       [--remplacer-voile] [--sans-verification]
                                      ajoute l'outil aliasqc (MCP) ; --avec-hook : ajoute aussi le hook
                                      qui bloque la lecture directe des documents et fichiers sensibles ;
                                      télécharge le modèle (sauf --sans-modele, retenu ensuite) ;
-                                     --remplacer-voile : retire voile et reprend ses données (~/.voile)
+                                     --remplacer-voile : retire voile et reprend ses données (~/.voile) ;
+                                     --sans-verification : pas d'avis de nouvelle version
   aliasqc desinstaller [--reglages s] [--sans-mcp]
                                      retire tout ce qu’aliasqc a ajouté
   aliasqc mcp                          serveur MCP (lancé par Claude Code)
   aliasqc hook                         hook de lecture (lancé par Claude Code)
+  aliasqc verifier-mise-a-jour         avis de nouvelle version (hook lancé par Claude Code)
+  aliasqc mettre-a-jour                git pull, npm install et npm run build dans le dossier d'aliasqc
 
 Fichiers : texte, CSV, PDF (OCR si scanné), Word (.docx, .docm), Excel (.xlsx, .xlsm).
 Sans fichier, le texte est lu sur l'entrée standard.
@@ -191,6 +195,7 @@ async function main(argv: string[]): Promise<number> {
       'avec-hook': { type: 'boolean' },
       'sans-modele': { type: 'boolean' },
       'remplacer-voile': { type: 'boolean' },
+      'sans-verification': { type: 'boolean' },
       vers: { type: 'string' },
       substituts: { type: 'boolean' },
       json: { type: 'boolean' },
@@ -359,6 +364,25 @@ async function main(argv: string[]): Promise<number> {
         return 1;
       }
 
+    case 'verifier-mise-a-jour':
+      // Hook SessionStart : ne bloque jamais, ne dit rien en cas d'erreur.
+      try {
+        process.stdout.write(sortieHookMiseAJour(verifierMiseAJour()));
+      } catch {
+        // muet
+      }
+      return 0;
+
+    case 'mettre-a-jour': {
+      const { avant, apres } = mettreAJour();
+      process.stderr.write(
+        avant === apres
+          ? `\naliasqc ${apres} : déjà à jour.\n`
+          : `\naliasqc ${avant} → ${apres}. Redémarrez Claude Code pour utiliser la nouvelle version.\n`,
+      );
+      return 0;
+    }
+
     case 'installer': {
       const reglages = cheminReglages(values.reglages);
       let hook = values['avec-hook'] ?? false;
@@ -379,6 +403,7 @@ async function main(argv: string[]): Promise<number> {
         commande: values.commande ?? 'aliasqc',
         mcp: !values['sans-mcp'],
         hook,
+        verification: !values['sans-verification'],
       });
       process.stderr.write(rapport.lignes.join('\n') + '\n');
       if (values['sans-modele']) {
