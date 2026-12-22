@@ -5,6 +5,11 @@ import { dirname, join } from 'node:path';
 export interface Config {
   /** Faux : pas de modèle, détection des noms par dictionnaire et règles seulement (niveau 1). */
   modele?: boolean;
+  /**
+   * Fichier au masquage jugé insuffisant : « avertir » (défaut : livré avec ses suspects masqués, et un
+   * avertissement) ou « refuser » (l'utilisateur seul l'autorise). Se change par « aliasqc controle ».
+   */
+  controle?: 'refuser' | 'avertir';
 }
 
 export const cheminConfig = (): string => process.env['ALIASQC_CONFIG'] ?? join(homedir(), '.aliasqc', 'config.json');

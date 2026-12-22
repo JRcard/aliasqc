@@ -5,11 +5,10 @@ import { basename, dirname, extname, join, relative, resolve, sep } from 'node:p
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { Coffre, normaliser, pose } from '../core/index.ts';
 import type { Controle, Entite } from '../core/index.ts';
-import { estAutorise, noterRapport } from './verrou.ts';
+import { noterRapport, passeOutre } from './verrou.ts';
 import { analyser } from './analyse.ts';
 import { DOCUMENTS, estBinaire, extraireDocument } from './extraire.ts';
 import { lettreColonne } from './lecture.ts';
-import { appliquerSubstituts, substitut } from './substituts.ts';
 import { Annulation, etape, type Suivi } from './suivi.ts';
 
 const EXCEL = new Set(['.xlsx', '.xlsm', '.xltx', '.xltm']);
@@ -24,7 +23,6 @@ export interface OptionsCopie {
    * enregistrement aussitôt). Voir modifierCoffre.
    */
   avecCoffre?: <T>(travail: (coffre: Coffre) => T) => T;
-  substituts: boolean;
   modele: boolean;
   /** Avancement fichier par fichier, et annulation (entre deux fichiers ou deux pages d'OCR). */
   suivi?: Suivi;
@@ -96,15 +94,11 @@ function motif(valeurs: Iterable<string>, drapeaux = 'gu'): RegExp | undefined {
   return new RegExp(`(?<![\\p{L}\\p{N}])(?:${liste.map(echapperRe).join('|')})(?![\\p{L}\\p{N}])`, drapeaux);
 }
 
-/** Valeur d'origine → remplacement (jeton ou substitut), pour chaque entité masquée. */
-function remplacements(v: Masquage, coffre: Coffre, substituts: boolean): Map<string, string> {
+/** Valeur d'origine → jeton, pour chaque entité masquée. */
+function remplacements(v: Masquage): Map<string, string> {
   const res = new Map<string, string>();
-  const parJeton = new Map(coffre.entrees().map((x) => [x.jeton, x]));
-  v.entites.forEach((e, i) => {
-    const jeton = v.jetons[i]!; // le jeton déjà posé dans le texte (lié ou non), jamais un nouveau
-    const entree = parJeton.get(jeton);
-    res.set(e.valeur, substituts && entree ? substitut(entree) : jeton);
-  });
+  // le jeton déjà posé dans le texte (lié ou non), jamais un nouveau
+  v.entites.forEach((e, i) => res.set(e.valeur, v.jetons[i]!));
   return res;
 }
 
@@ -134,7 +128,6 @@ async function copierExcel(
   chemin: string,
   o: OptionsCopie,
   masquer: (t: string) => Promise<Masquage>,
-  sousCoffre: <T>(travail: (coffre: Coffre) => T) => T,
 ): Promise<{ octets: Uint8Array; v: Masquage }> {
   const doc = await extraireDocument(chemin, o.suivi);
   const v = await masquer(doc.texte);
@@ -159,7 +152,7 @@ async function copierExcel(
     });
   });
 
-  const table = sousCoffre((coffre) => remplacements(v, coffre, o.substituts));
+  const table = remplacements(v);
   const re = motif(table.keys());
   const parties = unzipSync(new Uint8Array(readFileSync(chemin)));
   const texte = (nom: string) => (parties[nom] ? strFromU8(parties[nom]!) : undefined);
@@ -265,7 +258,7 @@ export async function copier(source: string, o: OptionsCopie): Promise<RapportFi
     const a = await analyser(texte, o.modele, o.suivi); // le modèle tourne hors verrou
     const { r, masque } = sousCoffre((coffre) => {
       const r = pose(a.source, { coffre, supplementaires: a.supplementaires, jamais: o.jamais });
-      return { r, masque: o.substituts ? appliquerSubstituts(r.texte, coffre) : r.texte };
+      return { r, masque: r.texte };
     });
     return {
       source: a.source,
@@ -283,8 +276,9 @@ export async function copier(source: string, o: OptionsCopie): Promise<RapportFi
       .map((morceau) => {
         const ext = extname(morceau);
         return sousCoffre((coffre) => {
-          const r = pose(normaliser(morceau.slice(0, morceau.length - ext.length)), { coffre, jamais: o.jamais }).texte;
-          return (o.substituts ? appliquerSubstituts(r, coffre) : r) + ext;
+          return (
+            pose(normaliser(morceau.slice(0, morceau.length - ext.length)), { coffre, jamais: o.jamais }).texte + ext
+          );
         });
       })
       .join(sep);
@@ -306,7 +300,7 @@ export async function copier(source: string, o: OptionsCopie): Promise<RapportFi
       let cible = nomMasque(chemin);
       let v: Masquage;
       if (EXCEL.has(ext)) {
-        ({ octets: sortie, v } = await copierExcel(chemin, o, masquer, sousCoffre));
+        ({ octets: sortie, v } = await copierExcel(chemin, o, masquer));
       } else if (DOCUMENTS.has(ext)) {
         const doc = await extraireDocument(chemin, o.suivi);
         v = await masquer(doc.texte);
@@ -322,12 +316,20 @@ export async function copier(source: string, o: OptionsCopie): Promise<RapportFi
         continue;
       }
       if (v.controle) noterRapport(chemin, v.controle, v.source.length);
-      if (v.controle?.verdict === 'insuffisant' && !estAutorise(chemin)) {
-        rapport.statut = 'refuse';
+      if (v.controle?.verdict === 'insuffisant') {
+        const passe = passeOutre(chemin);
+        if (!passe) {
+          rapport.statut = 'refuse';
+          rapport.notes.push(
+            `masquage insuffisant (${v.controle.motif}) : non copié ; l'utilisateur seul peut passer outre, dans un terminal (aliasqc autoriser, ou aliasqc controle avertir)`,
+          );
+          continue;
+        }
         rapport.notes.push(
-          `masquage insuffisant (${v.controle.motif}) : non copié ; l'utilisateur seul peut passer outre, dans un terminal (aliasqc autoriser)`,
+          passe === 'autorise'
+            ? `masquage insuffisant (${v.controle.motif}) : copié, autorisé par l'utilisateur`
+            : `masquage insuffisant (${v.controle.motif}) : copié en mode « avertir », des renseignements peuvent rester visibles`,
         );
-        continue;
       }
       if (v.avertissement) rapport.notes.push(v.avertissement);
       rapport.parType = compter(v.entites);

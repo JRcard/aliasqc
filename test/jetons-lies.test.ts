@@ -7,7 +7,6 @@ import { strFromU8, unzipSync } from 'fflate';
 import lireExcel from 'read-excel-file/node';
 import { Coffre, leve, normaliser, pose } from '../src/core/index.ts';
 import { copier } from '../src/cli/copie.ts';
-import { appliquerSubstituts } from '../src/cli/substituts.ts';
 import { xlsxComplet } from './outils/documents.ts';
 
 /** Pose, et vérifie au passage que leve redonne exactement le texte d'origine. */
@@ -71,14 +70,6 @@ describe('jetons liés : une même personne, écrite de plusieurs façons dans u
       ['[NOM_PERSONNE_1]', '[PERSONNE_1]'],
     );
   });
-
-  it('substituts : la même partie du nom fictif', () => {
-    const coffre = new Coffre();
-    const masque = masquer('Julie Tremblay a signé. Mme Tremblay a rappelé. Julie est partie.', coffre);
-    const fictif = appliquerSubstituts(masque, coffre);
-    const [prenom, nom] = fictif.split(' a signé')[0]!.split(' ');
-    assert.equal(fictif, `${prenom} ${nom} a signé. Mme ${nom} a rappelé. ${prenom} est partie.`);
-  });
 });
 
 describe('jetons liés dans une copie Excel', () => {
@@ -105,7 +96,7 @@ describe('jetons liés dans une copie Excel', () => {
         commentaire: 'Tremblay absente',
       }),
     );
-    const [r] = await copier(src, { vers, coffre: new Coffre(), substituts: false, modele: false, jamais: [] });
+    const [r] = await copier(src, { vers, coffre: new Coffre(), modele: false, jamais: [] });
     assert.equal(r?.statut, 'copie', r?.notes.join(' ') ?? '');
     const [feuille] = await lireExcel(join(vers, 'paie.xlsx'));
     assert.deepEqual(feuille!.data[1], ['[PERSONNE_1]', 'Voir avec [NOM_PERSONNE_1]']);

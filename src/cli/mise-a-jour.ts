@@ -6,12 +6,16 @@ import { dossierAliasqc } from './protection.ts';
 
 /*
  * aliasqc s'installe depuis un clone Git (npm install -g .) : la commande pointe vers ce dossier. Une nouvelle
- * version, c'est un commit poussé sur GitHub. Le hook SessionStart fait un « git fetch » au plus une fois par
- * jour et compare la version de package.json sur la branche suivie à celle du poste. Il ne modifie jamais le
+ * version, c'est un commit poussé sur GitHub. Le hook SessionStart vérifie une fois par 24 h : la première
+ * session qui suit fait un « git fetch » et compare la version de package.json sur la branche suivie à celle du
+ * poste ; les autres sessions de ces 24 h ne font rien du tout (ni git, ni message). Un fetch raté (hors ligne)
+ * ne compte pas : il est retenté à la session suivante, au plus une fois par heure. Il ne modifie jamais le
  * clone, se tait en cas d'erreur et ne bloque jamais Claude Code.
  */
 
 const UN_JOUR = 24 * 60 * 60 * 1000;
+/** Après un fetch raté, délai avant de réessayer : pas à chaque nouvelle conversation. */
+const UNE_HEURE = 60 * 60 * 1000;
 const DELAI_FETCH = 8000;
 
 /** Le dossier du clone : deux niveaux au-dessus de ce fichier (src/cli ou dist/cli). */
@@ -21,8 +25,24 @@ export const cheminEtatMiseAJour = (): string =>
   process.env['ALIASQC_MISE_A_JOUR'] ?? join(dossierAliasqc(), 'mise-a-jour.json');
 
 interface Etat {
-  /** Date du dernier « git fetch » réussi ou tenté (ISO). */
+  /** Date du dernier « git fetch » réussi (ISO). */
   dernierFetch?: string;
+  /** Date du dernier « git fetch » raté (ISO). */
+  dernierEchec?: string;
+}
+
+const depuis = (date: string | undefined, maintenant: Date): number => {
+  const t = date ? Date.parse(date) : NaN;
+  return Number.isNaN(t) ? Infinity : maintenant.getTime() - t;
+};
+
+function ecrireEtat(chemin: string, etat: Etat): void {
+  try {
+    mkdirSync(dirname(chemin), { recursive: true });
+    writeFileSync(chemin, JSON.stringify(etat) + '\n');
+  } catch {
+    // Sans état, on refera la vérification à la prochaine session : pas grave.
+  }
 }
 
 function lireEtat(chemin: string): Etat {
@@ -76,16 +96,14 @@ export function verifierMiseAJour(o: OptionsVerification = {}): Disponible | und
   if (!locale) return undefined;
 
   const etat = lireEtat(cheminEtat);
-  const dernier = etat.dernierFetch ? Date.parse(etat.dernierFetch) : NaN;
-  if (Number.isNaN(dernier) || maintenant.getTime() - dernier >= UN_JOUR) {
-    git(dossier, ['fetch', '--quiet'], DELAI_FETCH);
-    try {
-      mkdirSync(dirname(cheminEtat), { recursive: true });
-      writeFileSync(cheminEtat, JSON.stringify({ ...etat, dernierFetch: maintenant.toISOString() }) + '\n');
-    } catch {
-      // Sans état, on refera le fetch à la prochaine session : pas grave.
-    }
+  // Vérifié depuis moins de 24 h, ou raté depuis moins d'une heure : rien à faire dans cette session.
+  if (depuis(etat.dernierFetch, maintenant) < UN_JOUR || depuis(etat.dernierEchec, maintenant) < UNE_HEURE)
+    return undefined;
+  if (!git(dossier, ['fetch', '--quiet'], DELAI_FETCH).ok) {
+    ecrireEtat(cheminEtat, { ...etat, dernierEchec: maintenant.toISOString() });
+    return undefined;
   }
+  ecrireEtat(cheminEtat, { dernierFetch: maintenant.toISOString() });
 
   const distant = git(dossier, ['show', '@{upstream}:package.json']);
   const distante = distant.ok ? versionDe(distant.sortie) : undefined;

@@ -10,12 +10,10 @@ import { modeleActif } from './config.ts';
 import { DOCUMENTS, extraireDocument } from './extraire.ts';
 import { extraire } from './lecture.ts';
 import { appartientAAliasqc } from './protection.ts';
-import { valider, type Schema } from './schema.ts';
 import { avecAnnulation, etape, verifier, type Suivi } from './suivi.ts';
 import { interrogerTableau } from './tableau.ts';
-import { estAutorise, lignesControle, messageRefus, noterRapport } from './verrou.ts';
+import { lignePasseOutre, lignesControle, messageRefus, noterRapport, passeOutre } from './verrou.ts';
 import type { Controle } from '../core/index.ts';
-import { normaliser } from '../core/index.ts';
 
 const INSTRUCTIONS = `aliasqc protège les renseignements personnels et confidentiels (noms de personnes et d'entreprises, matricules, NAS, RAMQ, courriels, téléphones, codes postaux, cartes de crédit).
 - Pour lire un document de client ou d'entreprise (PDF, Word, Excel, CSV, texte), utilise toujours l'outil « lire » d’aliasqc plutôt que Read ou une commande shell.
@@ -38,6 +36,19 @@ const INSTRUCTIONS = `aliasqc protège les renseignements personnels et confiden
 const LECTURE = { readOnlyHint: true, idempotentHint: true, openWorldHint: false };
 /** Écrit des fichiers, et peut en remplacer un qui existe déjà (même chemin). */
 const ECRITURE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
+
+/** Le sous-ensemble de JSON Schema qu'utilisent les outils d'aliasqc (annoncé au client, qui le respecte). */
+interface Schema {
+  type?: string | readonly string[];
+  description?: string;
+  properties?: Record<string, Schema>;
+  required?: readonly string[];
+  additionalProperties?: boolean;
+  items?: Schema;
+  enum?: readonly (string | number)[];
+  minimum?: number;
+  maximum?: number;
+}
 
 /** Un outil MCP d’aliasqc, tel qu'annoncé par tools/list. */
 interface Outil {
@@ -148,10 +159,6 @@ export const OUTILS: Outil[] = [
         vers: {
           type: 'string',
           description: 'Dossier de sortie (différent du dossier source). Par défaut : <source>-masque.',
-        },
-        substituts: {
-          type: 'boolean',
-          description: 'Valeurs fictives de même format au lieu des jetons (pour tester un analyseur).',
         },
       },
       required: ['chemin'],
@@ -336,8 +343,8 @@ async function appelerOutil(
 
   if (nom === 'lire') {
     const r = await lireMasque(chemin, cheminC, options, suivi);
-    const autorise = r.controle?.verdict === 'insuffisant' && estAutorise(chemin);
-    if (r.controle?.verdict === 'insuffisant' && !autorise) return texte(messageRefus(chemin, r.controle), true);
+    const passe = r.controle?.verdict === 'insuffisant' ? passeOutre(chemin) : undefined;
+    if (r.controle?.verdict === 'insuffisant' && !passe) return texte(messageRefus(chemin, r.controle), true);
     const morceau = extraire(r.texte, {
       ...(typeof args['feuille'] === 'string' ? { feuille: args['feuille'] } : {}),
       ...(typeof args['ligne_debut'] === 'number' ? { ligneDebut: args['ligne_debut'] } : {}),
@@ -358,7 +365,7 @@ async function appelerOutil(
         ? [`[aliasqc] Page(s) ${r.pagesOcr.join(', ')} lue(s) par OCR : vérifie les chiffres, l'OCR peut se tromper.`]
         : []),
       ...(r.avertissement ? [`[aliasqc] Attention : ${r.avertissement}. Des noms peuvent rester visibles.`] : []),
-      ...(r.controle ? lignesControle(r.controle, autorise) : []),
+      ...(r.controle ? lignesControle(r.controle, passe) : []),
       ...morceau.notes.map((n) => `[aliasqc] ${n}`),
     ].join('\n');
     return texte(`${entete}\n\n${morceau.texte}`);
@@ -366,8 +373,8 @@ async function appelerOutil(
 
   if (nom === 'tableau') {
     const r = await lireMasque(chemin, cheminC, options, suivi);
-    if (r.controle?.verdict === 'insuffisant' && !estAutorise(chemin))
-      return texte(messageRefus(chemin, r.controle), true);
+    const passe = r.controle?.verdict === 'insuffisant' ? passeOutre(chemin) : undefined;
+    if (r.controle?.verdict === 'insuffisant' && !passe) return texte(messageRefus(chemin, r.controle), true);
     const liste = <T>(v: unknown) => (Array.isArray(v) ? (v as T[]) : undefined);
     const resultat = interrogerTableau(r.source, r.texte, lireCoffre(cheminC) ?? new Coffre(), {
       ...(typeof args['feuille'] === 'string' ? { feuille: args['feuille'] } : {}),
@@ -378,7 +385,8 @@ async function appelerOutil(
       ...(typeof args['ligne_entete'] === 'number' ? { ligneEntete: args['ligne_entete'] } : {}),
       ...(typeof args['limite'] === 'number' ? { limite: args['limite'] } : {}),
     });
-    return resultat.erreur ? texte(`aliasqc : ${resultat.erreur}`, true) : texte(resultat.texte);
+    if (resultat.erreur) return texte(`aliasqc : ${resultat.erreur}`, true);
+    return texte(passe && r.controle ? `${lignePasseOutre(r.controle, passe)}\n\n${resultat.texte}` : resultat.texte);
   }
 
   if (nom === 'copier') {
@@ -390,7 +398,6 @@ async function appelerOutil(
     const rapports = await copier(chemin, {
       vers,
       avecCoffre: (travail) => modifierCoffre(cheminC, travail),
-      substituts: args['substituts'] === true,
       modele: options.modele ?? modeleActif(),
       jamais: lireJamais(),
       suivi,
@@ -553,17 +560,6 @@ export async function traiterMessage(
       }
       const outil = OUTILS.find((o) => o.name === nom);
       if (!outil) return echouer(-32602, `Outil inconnu : ${nom}`);
-      // Erreur d'outil (que Claude voit et peut corriger) : paramètres qui ne respectent pas le schéma.
-      const erreurs = valider(outil.inputSchema, args);
-      if (erreurs.length > 0) {
-        const acceptes = Object.keys(outil.inputSchema.properties).join(', ');
-        return repondre(
-          texte(
-            `aliasqc : paramètres invalides pour « ${nom} » : ${erreurs.join(' ; ')}. Paramètres acceptés : ${acceptes}.`,
-            true,
-          ),
-        );
-      }
       const controleur = new AbortController();
       const cle = cleRequete(msg.id);
       appelsEnCours.set(cle, controleur);

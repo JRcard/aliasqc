@@ -17,10 +17,9 @@ function dossiers() {
   mkdirSync(join(d, 'documents'), { recursive: true });
   return { src: join(d, 'documents'), vers: join(d, 'documents-masque') };
 }
-const options = (vers: string, substituts = false) => ({
+const options = (vers: string) => ({
   vers,
   coffre: new Coffre(),
-  substituts,
   modele: false,
   jamais: [] as string[],
 });
@@ -85,17 +84,6 @@ describe('aliasqc copie : Excel au même format', () => {
     assert.equal(r?.statut, 'refuse');
     assert.match(r?.notes.join(' ') ?? '', /pivotCacheRecords1\.xml/);
     assert.equal(existsSync(join(vers, 'piege.xlsx')), false);
-  });
-
-  it('substituts : faux de même format, toujours les mêmes', async () => {
-    const { src, vers } = dossiers();
-    writeFileSync(join(src, 'paie.xlsx'), xlsxComplet(PAIE));
-    await copier(src, options(vers, true));
-    const [paie, notes] = await lireExcel(join(vers, 'paie.xlsx'));
-    const [matricule, nom] = paie!.data[1] as string[];
-    assert.match(matricule!, /^[XQZ]{3}\d{3}$/);
-    assert.doesNotMatch(nom!, /\[|Tremblay/);
-    assert.equal(notes!.data[1]![1], `Approuvé par ${nom ?? ''}`);
   });
 });
 

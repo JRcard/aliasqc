@@ -257,8 +257,8 @@ function pagesOcr(texte: string): Plage[] {
   return res;
 }
 
-/** Jetons déjà posés (« [PERSONNE_2] ») et en-tête des copies (aliasqc, et voile avant lui) : un texte masqué ne l'est pas deux fois. */
-const DEJA_MASQUE = /\[[A-Z][A-Z0-9_]*_\d+\]|<!-- Copie (?:masquée par aliasqc|voilée par voile)[^\n]*?-->/g;
+/** Jetons déjà posés (« [PERSONNE_2] ») et en-tête des copies d'aliasqc : un texte masqué ne l'est pas deux fois. */
+const DEJA_MASQUE = /\[[A-Z][A-Z0-9_]*_\d+\]|<!-- Copie masquée par aliasqc[^\n]*?-->/g;
 const dejaMasque = (texte: string): Plage[] =>
   [...texte.matchAll(DEJA_MASQUE)].map((m) => ({ debut: m.index, fin: m.index + m[0].length }));
 

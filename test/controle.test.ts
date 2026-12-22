@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
@@ -48,8 +48,7 @@ describe('contrôle du masquage (cœur)', () => {
     assert.match(rapport, /colonne-de-noms/);
     assert.match(rapport, /entre-parentheses/);
     assert.match(rapport, /organisme/);
-    assert.match(rapport, /"domaine"/); // faible : compté, laissé en clair
-    assert.match(r.texte, /cabinet-fictif\.ca/);
+    assert.match(r.texte, /cabinet-fictif\.ca/); // un nom de domaine n'est pas un suspect
   });
 
   it('les suspects ont leurs jetons dans le coffre (ecrire les remet)', () => {
@@ -66,9 +65,9 @@ describe('contrôle du masquage (cœur)', () => {
     assert.doesNotMatch(r.controle?.motif ?? '', /Zorblax|Vandelay/);
   });
 
-  it('la ville avant le code postal est un signal faible', () => {
+  it('la ville avant le code postal reste en clair, sans rien au rapport', () => {
     const r = pose('Bureau de Granby, J2G 5B6, ouvert le lundi.');
-    assert.ok(r.controle?.rapport.some((l) => l.raison === 'ville' && l.force === 'faible'));
+    assert.deepEqual(r.controle?.rapport, []);
     assert.equal(r.controle?.verdict, 'suffisant');
   });
 
@@ -121,6 +120,26 @@ describe('contrôle du masquage (outils)', () => {
     assert.equal((await outil('lire', { chemin })).erreur, true);
   });
 
+  it('les autorisations ne gardent jamais le chemin en clair, et celles d’avant sont converties', async () => {
+    const fichier = process.env['ALIASQC_AUTORISATIONS']!;
+    const chemin = join(temp, 'Dossier Tremblay', 'trouee.csv');
+    spawnSync(process.execPath, ['-e', `require('fs').mkdirSync(${JSON.stringify(join(temp, 'Dossier Tremblay'))})`]);
+    writeFileSync(chemin, colonneTrouee());
+    autoriser(chemin);
+    assert.doesNotMatch(readFileSync(fichier, 'utf8'), /Tremblay|trouee/);
+    assert.equal((await outil('lire', { chemin })).erreur, false);
+
+    // Format d'avant : la clé est le chemin en clair.
+    const ancien = join(temp, 'Dossier Gagnon.csv');
+    writeFileSync(ancien, colonneTrouee());
+    const { statSync } = await import('node:fs');
+    const s = statSync(ancien);
+    const cle = process.platform === 'win32' ? ancien.toLowerCase() : ancien;
+    writeFileSync(fichier, JSON.stringify({ [cle]: { empreinte: `${s.size}:${s.mtimeMs}`, date: 'avant' } }));
+    assert.equal((await outil('lire', { chemin: ancien })).erreur, false); // toujours autorisé
+    assert.doesNotMatch(readFileSync(fichier, 'utf8'), /Gagnon/); // et réécrit sans le chemin
+  });
+
   it('copier refuse un fichier insuffisant', async () => {
     const dossier = join(temp, 'a-copier');
     const vers = join(temp, 'copies');
@@ -142,7 +161,62 @@ describe('contrôle du masquage (outils)', () => {
     );
     const d = (r.sortie as { hookSpecificOutput?: Record<string, string> }).hookSpecificOutput;
     assert.equal(d?.['permissionDecision'], 'deny');
-    assert.match(d?.['permissionDecisionReason'] ?? '', /réservé à l'utilisateur/);
+    assert.match(d?.['permissionDecisionReason'] ?? '', /réservés à l'utilisateur/);
+    const avertir = traiterEvenement(
+      JSON.stringify({
+        hook_event_name: 'PreToolUse',
+        tool_name: 'Bash',
+        tool_input: { command: 'aliasqc controle avertir' },
+      }),
+    );
+    assert.equal(
+      (avertir.sortie as { hookSpecificOutput?: Record<string, string> }).hookSpecificOutput?.['permissionDecision'],
+      'deny',
+    );
+  });
+
+  it('un dossier autorisé laisse passer ses fichiers, même modifiés ou ajoutés ; pas ceux d’à côté', async () => {
+    const dossier = join(temp, 'autorise');
+    const voisin = join(temp, 'voisin');
+    for (const d of [join(dossier, 'sous'), voisin]) mkdirSync(d, { recursive: true });
+    writeFileSync(join(dossier, 'sous', 'a.csv'), colonneTrouee());
+    writeFileSync(join(voisin, 'b.csv'), colonneTrouee());
+    autoriser(dossier);
+    assert.equal((await outil('lire', { chemin: join(dossier, 'sous', 'a.csv') })).erreur, false);
+    writeFileSync(join(dossier, 'sous', 'a.csv'), colonneTrouee() + 'C-9;Julie Tremblay\n'); // modifié
+    writeFileSync(join(dossier, 'nouveau.csv'), colonneTrouee()); // ajouté
+    assert.equal((await outil('lire', { chemin: join(dossier, 'sous', 'a.csv') })).erreur, false);
+    assert.equal((await outil('tableau', { chemin: join(dossier, 'nouveau.csv') })).erreur, false);
+    assert.equal((await outil('lire', { chemin: join(voisin, 'b.csv') })).erreur, true);
+    assert.doesNotMatch(readFileSync(process.env['ALIASQC_AUTORISATIONS']!, 'utf8'), /autorise/);
+  });
+
+  it('mode « avertir », par défaut : livré avec ses suspects masqués et un avertissement ; « refuser » refuse', async () => {
+    const chemin = join(temp, 'avertir.csv');
+    writeFileSync(chemin, colonneTrouee());
+    const config = process.env['ALIASQC_CONFIG']!;
+    const avant = readFileSync(config, 'utf8');
+    try {
+      writeFileSync(config, JSON.stringify({ modele: false, controle: 'avertir' }));
+      const lu = await outil('lire', { chemin });
+      assert.equal(lu.erreur, false);
+      assert.match(lu.texte, /Mode « avertir »/);
+      assert.match(lu.texte, /Signale-le à l'utilisateur/);
+      for (const f of ['Zorblax', 'Vandelay']) assert.doesNotMatch(lu.texte, new RegExp(f), f);
+      const t = await outil('tableau', { chemin });
+      assert.equal(t.erreur, false);
+      assert.match(t.texte, /Mode « avertir »/);
+      const vers = join(temp, 'copies-avertir');
+      const c = await outil('copier', { chemin, vers });
+      assert.match(c.texte, /mode « avertir »/);
+      assert.ok(existsSync(join(vers, 'avertir.csv')));
+      writeFileSync(config, JSON.stringify({ modele: false })); // sans réglage : « avertir », le défaut
+      assert.equal((await outil('lire', { chemin })).erreur, false);
+      writeFileSync(config, JSON.stringify({ modele: false, controle: 'refuser' }));
+      assert.equal((await outil('lire', { chemin })).erreur, true);
+    } finally {
+      writeFileSync(config, avant);
+    }
   });
 
   it('« aliasqc autoriser » sans terminal ne fait rien', () => {

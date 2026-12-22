@@ -7,19 +7,15 @@ import type { Entite } from './types.ts';
  * Contrôle du masquage : après la détection, cherche ce qui ressemble à un renseignement resté en clair.
  * aliasqc ne voit pas ce qu'il n'a pas détecté ; ces signaux repèrent une partie des trous, pas tous.
  *
- * - Suspects **forts** (masqués en plus, jeton [SUSPECT_n]) : une cellule en clair dans une colonne dont les
- *   autres cellules sont des noms masqués ; un organisme (« Syndicat de copropriété … », « Université … ») ;
- *   un texte entre parenthèses juste après un nom masqué (assureur, employeur).
- * - Signaux **faibles** (laissés en clair, comptés dans le rapport) : la ville avant un code postal, un sigle
- *   seul, un nom de domaine, un titre professionnel près d'un nom.
+ * Suspects (masqués en plus, jeton [SUSPECT_n]) : une cellule en clair dans une colonne dont les autres
+ * cellules sont des noms masqués ; un organisme (« Syndicat de copropriété … », « Université … ») ; un texte
+ * entre parenthèses juste après un nom masqué (assureur, employeur).
  *
  * Verdict : « suffisant » (aucun suspect fort), « suspects-masques » (peu, masqués), « insuffisant » (trop :
  * la détection a manqué une colonne entière, ou le document en compte trop). Un rapport ne contient jamais de
  * valeur : une raison, une colonne (en-tête, jamais masqué), un nombre.
  */
-export type Raison = 'colonne-de-noms' | 'organisme' | 'entre-parentheses' | 'ville' | 'sigle' | 'domaine' | 'titre';
-
-export const FORTES: ReadonlySet<Raison> = new Set(['colonne-de-noms', 'organisme', 'entre-parentheses']);
+export type Raison = 'colonne-de-noms' | 'organisme' | 'entre-parentheses';
 
 export interface Signal {
   raison: Raison;
@@ -31,7 +27,6 @@ export interface Signal {
 
 export interface LigneRapport {
   raison: Raison;
-  force: 'fort' | 'faible';
   nombre: number;
   colonne?: string;
 }
@@ -40,10 +35,8 @@ export type Verdict = 'suffisant' | 'suspects-masques' | 'insuffisant';
 
 export interface Controle {
   verdict: Verdict;
-  /** Suspects forts, à masquer (positions dans le texte contrôlé). */
+  /** Suspects, à masquer (positions dans le texte contrôlé). */
   forts: Signal[];
-  /** Signaux faibles, laissés en clair. */
-  faibles: Signal[];
   /** Le même contenu, sans position ni valeur : à montrer, à garder. */
   rapport: LigneRapport[];
   /** Pourquoi « insuffisant ». */
@@ -115,15 +108,6 @@ const ASSUREUR = new RegExp(
   'gu',
 );
 const PARENTHESES = /^[  ]*\(([^()\n\t]{2,80})\)/u;
-const SIGLE = /^\p{Lu}{2,6}$/u;
-const PROVINCES = new Set(['qc', 'on', 'nb', 'ns', 'pe', 'nl', 'mb', 'sk', 'ab', 'bc', 'yt', 'nt', 'nu', 'qu']);
-const VILLE_AVANT_CP =
-  /(\p{Lu}[\p{L}'’\-]+(?:[  \-]+(?:de|du|des|la|le|sur|en|\p{Lu}[\p{L}'’\-]+)){0,4})[  ]*,?[  ]*(?:\(?(?:Qu[ée]bec|QC|Qc|Ontario|ON)\)?[  ]*,?[  ]*)?$/u;
-const DOMAINE =
-  /(?<![\p{L}\p{N}@.\-])[a-z0-9][a-z0-9\-]*(?:\.[a-z0-9\-]+)*\.(?:qc\.ca|com|ca|net|org|local|law|legal|avocat|avocats|lan|corp)(?![\p{L}\p{N}.\-])/giu;
-const TITRE =
-  /(?<![\p{L}])(?:Me|Maître|Maitre|Avocate?|avocate?|Notaire|notaire|CPA|CRHA|CRIA|ing\.|Dr|Dre)(?![\p{L}])/gu;
-
 /**
  * Cherche les suspects dans `texte` (le texte normalisé que la détection a reçu), d'après les entités trouvées.
  * `jamais` : mots à ne jamais masquer (liste personnelle de l'utilisateur), en plus de la liste intégrée.
@@ -143,11 +127,9 @@ export function controler(texte: string, entites: readonly Entite[], jamaisListe
   const enEntete = (i: number) => entetes.some((h) => h.debut <= i && i < h.fin);
 
   const forts: Signal[] = [];
-  const faibles: Signal[] = [];
   const prendre = (s: Signal) => {
-    const liste = FORTES.has(s.raison) ? forts : faibles;
-    liste.push(s);
-    if (FORTES.has(s.raison)) couvert.fill(1, s.debut, s.fin); // un suspect fort n'est compté qu'une fois
+    forts.push(s);
+    couvert.fill(1, s.debut, s.fin); // un suspect n'est compté qu'une fois
   };
 
   // 1. Organismes et assureurs.
@@ -197,66 +179,16 @@ export function controler(texte: string, entites: readonly Entite[], jamaisListe
     }
   }
 
-  // 4. Faibles : la ville avant un code postal.
-  for (const e of entites) {
-    if (e.type !== 'CODE_POSTAL') continue;
-    const debutFenetre = Math.max(0, e.debut - 60);
-    const avant = texte.slice(debutFenetre, e.debut);
-    const m = VILLE_AVANT_CP.exec(avant);
-    if (!m) continue;
-    const debut = debutFenetre + m.index;
-    const fin = debut + m[1]!.length;
-    if (libre(debut, fin)) prendre({ raison: 'ville', debut, fin });
-  }
-
-  // 5. Faibles : un sigle seul dans une cellule, ou entre parenthèses.
-  for (const c of cellules) {
-    const valeur = texte.slice(c.debut, c.fin).trim();
-    if (
-      SIGLE.test(valeur) &&
-      libre(c.debut, c.fin) &&
-      !PROVINCES.has(valeur.toLowerCase()) &&
-      !estJamais(valeur, jamais)
-    )
-      prendre({ raison: 'sigle', debut: c.debut, fin: c.fin, colonne: c.entete });
-  }
-  for (const m of texte.matchAll(/\((\p{Lu}{2,6})\)/gu)) {
-    const debut = m.index + 1;
-    const fin = debut + m[1]!.length;
-    if (libre(debut, fin) && !PROVINCES.has(m[1]!.toLowerCase()) && !estJamais(m[1]!, jamais))
-      prendre({ raison: 'sigle', debut, fin });
-  }
-
-  // 6. Faibles : un nom de domaine (hors courriel), un titre professionnel près d'un nom ou d'une adresse.
-  for (const m of texte.matchAll(DOMAINE)) {
-    if (libre(m.index, m.index + m[0].length))
-      prendre({ raison: 'domaine', debut: m.index, fin: m.index + m[0].length });
-  }
-  const proches = entites.filter((e) => e.type === 'PERSONNE' || e.type === 'ADRESSE');
-  for (const m of texte.matchAll(TITRE)) {
-    const fin = m.index + m[0].length;
-    if (!libre(m.index, fin)) continue;
-    if (proches.some((e) => Math.abs(e.debut - fin) <= 40 || Math.abs(m.index - e.fin) <= 40))
-      prendre({ raison: 'titre', debut: m.index, fin });
-  }
-
   forts.sort((a, b) => a.debut - b.debut);
-  faibles.sort((a, b) => a.debut - b.debut);
 
   // Rapport : une ligne par raison (et par colonne pour les colonnes de noms).
   const lignes = new Map<string, LigneRapport>();
-  for (const s of [...forts, ...faibles]) {
-    const colonne = s.raison === 'colonne-de-noms' || s.raison === 'sigle' ? s.colonne : undefined;
+  for (const s of forts) {
+    const colonne = s.raison === 'colonne-de-noms' ? s.colonne : undefined;
     const cle = `${s.raison}\u0000${colonne ?? ''}`;
     const l = lignes.get(cle);
     if (l) l.nombre++;
-    else
-      lignes.set(cle, {
-        raison: s.raison,
-        force: FORTES.has(s.raison) ? 'fort' : 'faible',
-        nombre: 1,
-        ...(colonne !== undefined ? { colonne } : {}),
-      });
+    else lignes.set(cle, { raison: s.raison, nombre: 1, ...(colonne !== undefined ? { colonne } : {}) });
   }
   const rapport = [...lignes.values()];
 
@@ -273,23 +205,19 @@ export function controler(texte: string, entites: readonly Entite[], jamaisListe
     motif = `${forts.length} renseignements suspects dans le document (plus de ${SEUILS.total})`;
 
   const verdict: Verdict = motif ? 'insuffisant' : forts.length > 0 ? 'suspects-masques' : 'suffisant';
-  return { verdict, forts, faibles, rapport, ...(motif ? { motif } : {}) };
+  return { verdict, forts, rapport, ...(motif ? { motif } : {}) };
 }
 
 const LIBELLES: Record<Raison, string> = {
   'colonne-de-noms': 'cellule(s) en clair dans une colonne de noms',
   organisme: 'organisme(s) ou assureur(s)',
   'entre-parentheses': 'texte(s) entre parenthèses après un nom',
-  ville: 'ville(s) avant un code postal',
-  sigle: 'sigle(s)',
-  domaine: 'nom(s) de domaine',
-  titre: 'titre(s) professionnel(s) près d’un nom ou d’une adresse',
 };
 
 /** Le rapport en une ligne lisible, sans aucune valeur : « 3 cellule(s)… (colonne « partie adverse ») ; … ». */
-export function decrireRapport(rapport: readonly LigneRapport[], force: 'fort' | 'faible'): string {
+export function decrireRapport(rapport: readonly LigneRapport[]): string {
   return rapport
-    .filter((l) => l.force === force)
+    .filter((l) => l.raison in LIBELLES) // le journal d'avant 0.5.0 a aussi des signaux faibles : ignorés
     .map((l) => `${l.nombre} ${LIBELLES[l.raison]}${l.colonne ? ` (colonne « ${l.colonne} »)` : ''}`)
     .join(' ; ');
 }

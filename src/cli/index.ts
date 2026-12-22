@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname } from 'node:path';
 import { parseArgs } from 'node:util';
 import { detecter, leve, pose } from '../core/index.ts';
@@ -7,15 +7,14 @@ import type { Entite } from '../core/index.ts';
 import { analyser } from './analyse.ts';
 import { apercu } from './apercu.ts';
 import { cheminCoffre, lireCoffre, modifierCoffre, oublierCoffre } from './coffre-fichier.ts';
-import { cheminConfig, ecrireConfig, modeleActif } from './config.ts';
+import { cheminConfig, ecrireConfig, lireConfig, modeleActif } from './config.ts';
 import { resoudreChemin } from './chemins.ts';
 import { DOCUMENTS, extraireDocument } from './extraire.ts';
 import { traiterEvenement } from './hook.ts';
 import { ajouterJamais, cheminJamais, lireJamais } from './jamais-fichier.ts';
-import { cheminReglages, desinstaller, installer, remplacerVoile, voilePresent } from './installation.ts';
+import { cheminReglages, desinstaller, installer } from './installation.ts';
 import { lancerServeurMcp } from './mcp.ts';
 import { mettreAJour, sortieHookMiseAJour, verifierMiseAJour } from './mise-a-jour.ts';
-import { dossierAliasqc } from './protection.ts';
 import { autoriser, cheminRapports, lireRapports } from './verrou.ts';
 import { decrireRapport } from '../core/index.ts';
 import { createInterface } from 'node:readline/promises';
@@ -29,14 +28,18 @@ Utilisation :
   aliasqc pose  [fichier] [--coffre c] masque le texte, garde les vraies valeurs dans le coffre
   aliasqc leve  [fichier] [--coffre c] remet les vraies valeurs dans le texte
   aliasqc oublie          [--coffre c] supprime le coffre
-  aliasqc copie <fichier|dossier> [--vers dossier] [--substituts] [--coffre c]
+  aliasqc copie <fichier|dossier> [--vers dossier] [--coffre c]
                                      copies masquées (Excel et CSV au même format, PDF et Word en .md),
                                      par exemple pour un dépôt git ; les originaux ne sont jamais modifiés
   aliasqc modele                       télécharge ou vérifie le modèle des noms (110 Mo) et l'OCR français
   aliasqc rapports [--json]            rapports du contrôle du masquage (sans aucune valeur)
-  aliasqc autoriser <fichier>          lit ou copie quand même un fichier au masquage jugé insuffisant
+  aliasqc autoriser <fichier|dossier>  lit ou copie quand même un fichier au masquage jugé insuffisant
                                      (dans un terminal seulement, avec confirmation ; les suspects
-                                     repérés restent masqués ; à refaire si le fichier change)
+                                     repérés restent masqués) ; un fichier : à refaire s'il change ;
+                                     un dossier : tout ce qu'il contient, même modifié ou ajouté
+  aliasqc controle [avertir|refuser]   fichier au masquage insuffisant : livré avec un avertissement (défaut)
+                                     ou refusé ; « avertir » dans un terminal seulement ; sans
+                                     argument, affiche le mode
   aliasqc coffre liste                 entrées du coffre (aperçus seulement)
   aliasqc coffre retirer <valeur|jeton> [--jamais]
                                      retire une entrée ; --jamais : ne plus jamais la masquer
@@ -45,11 +48,10 @@ Utilisation :
 
 Avec Claude Code :
   aliasqc installer    [--commande "aliasqc"] [--reglages s] [--avec-hook] [--sans-mcp] [--sans-modele]
-                       [--remplacer-voile] [--sans-verification]
+                       [--sans-verification]
                                      ajoute l'outil aliasqc (MCP) ; --avec-hook : ajoute aussi le hook
                                      qui bloque la lecture directe des documents et fichiers sensibles ;
                                      télécharge le modèle (sauf --sans-modele, retenu ensuite) ;
-                                     --remplacer-voile : retire voile et reprend ses données (~/.voile) ;
                                      --sans-verification : pas d'avis de nouvelle version
   aliasqc desinstaller [--reglages s] [--sans-mcp]
                                      retire tout ce qu’aliasqc a ajouté
@@ -65,6 +67,21 @@ Coffre par défaut : ~/.aliasqc/coffre.json (ou la variable ALIASQC_COFFRE).
 `;
 
 class ErreurUtilisateur extends Error {}
+
+/**
+ * Demande « oui » à l'utilisateur. Une IA qui lance des commandes n'a pas de terminal : c'est ce qui réserve
+ * ces commandes (autoriser, controle avertir) à l'utilisateur lui-même.
+ */
+async function confirmer(commande: string, question: string): Promise<boolean> {
+  if (!process.stdin.isTTY || !process.stdout.isTTY)
+    throw new ErreurUtilisateur(`« aliasqc ${commande} » se lance dans un terminal, par l’utilisateur lui-même.`);
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const reponse = await rl.question(question);
+  rl.close();
+  if (reponse.trim().toLowerCase() === 'oui') return true;
+  process.stderr.write('Rien n’a été changé.\n');
+  return false;
+}
 
 async function lireEntree(fichier: string | undefined): Promise<string> {
   if (fichier) {
@@ -194,10 +211,8 @@ async function main(argv: string[]): Promise<number> {
       'sans-mcp': { type: 'boolean' },
       'avec-hook': { type: 'boolean' },
       'sans-modele': { type: 'boolean' },
-      'remplacer-voile': { type: 'boolean' },
       'sans-verification': { type: 'boolean' },
       vers: { type: 'string' },
-      substituts: { type: 'boolean' },
       json: { type: 'boolean' },
       jamais: { type: 'boolean' },
       aide: { type: 'boolean', short: 'h' },
@@ -260,7 +275,6 @@ async function main(argv: string[]): Promise<number> {
       const rapports = await copier(source, {
         vers,
         avecCoffre: (travail) => modifierCoffre(coffreChemin, travail),
-        substituts: values.substituts ?? false,
         modele: modeleActif(values['sans-modele']),
         jamais: lireJamais(),
       });
@@ -297,36 +311,55 @@ async function main(argv: string[]): Promise<number> {
       }
       // Ni valeur ni chemin : cette sortie peut être lue par une IA.
       for (const r of rapports) {
-        const forts = decrireRapport(r.signaux, 'fort');
-        const faibles = decrireRapport(r.signaux, 'faible');
+        const suspects = decrireRapport(r.signaux);
         process.stdout.write(
           `${r.date.slice(0, 16).replace('T', ' ')}  ${r.fichier}${r.extension}  ${r.verdict}${r.motif ? ` — ${r.motif}` : ''}\n` +
-            (forts ? `    forts : ${forts}\n` : '') +
-            (faibles ? `    faibles : ${faibles}\n` : ''),
+            (suspects ? `    suspects : ${suspects}\n` : ''),
         );
       }
       return 0;
     }
 
     case 'autoriser': {
-      if (!fichier) throw new ErreurUtilisateur('Indiquez le fichier : aliasqc autoriser <fichier>');
+      if (!fichier) throw new ErreurUtilisateur('Indiquez le fichier ou le dossier : aliasqc autoriser <chemin>');
       const chemin = resoudreChemin(fichier);
-      if (!existsSync(chemin)) throw new ErreurUtilisateur(`Fichier introuvable : ${fichier}`);
-      // Une IA qui lance des commandes n'a pas de terminal : c'est ce qui réserve l'autorisation à l'utilisateur.
-      if (!process.stdin.isTTY || !process.stdout.isTTY)
-        throw new ErreurUtilisateur('« aliasqc autoriser » se lance dans un terminal, par l’utilisateur lui-même.');
-      const question = createInterface({ input: process.stdin, output: process.stdout });
-      const reponse = await question.question(
-        `Le contrôle d'aliasqc juge le masquage de ce fichier insuffisant : des renseignements peuvent rester visibles par l'IA.\n` +
-          `Autoriser quand même sa lecture et sa copie (les suspects repérés restent masqués) ? Tapez « oui » : `,
+      if (!existsSync(chemin)) throw new ErreurUtilisateur(`Introuvable : ${fichier}`);
+      const dossier = statSync(chemin).isDirectory();
+      const ok = await confirmer(
+        'autoriser',
+        dossier
+          ? `Autoriser la lecture et la copie de tout ce que contient ce dossier, même les fichiers au masquage jugé insuffisant ?\n` +
+              `Des renseignements peuvent rester visibles par l'IA (les suspects repérés restent masqués). Tapez « oui » : `
+          : `Le contrôle d'aliasqc juge le masquage de ce fichier insuffisant : des renseignements peuvent rester visibles par l'IA.\n` +
+              `Autoriser quand même sa lecture et sa copie (les suspects repérés restent masqués) ? Tapez « oui » : `,
       );
-      question.close();
-      if (reponse.trim().toLowerCase() !== 'oui') {
-        process.stderr.write('Rien n’a été autorisé.\n');
-        return 1;
-      }
+      if (!ok) return 1;
       autoriser(chemin);
-      process.stderr.write('Autorisé, tant que le fichier ne change pas.\n');
+      process.stderr.write(
+        dossier ? 'Dossier autorisé, avec tout ce qu’il contient.\n' : 'Autorisé, tant que le fichier ne change pas.\n',
+      );
+      return 0;
+    }
+
+    case 'controle': {
+      if (!fichier) {
+        process.stdout.write(`${lireConfig().controle ?? 'avertir'}\n`);
+        return 0;
+      }
+      if (fichier !== 'refuser' && fichier !== 'avertir')
+        throw new ErreurUtilisateur('Utilisation : aliasqc controle [refuser|avertir]');
+      // Revenir à « refuser » est toujours permis ; « avertir » relâche la protection : l'utilisateur seul.
+      if (
+        fichier === 'avertir' &&
+        !(await confirmer(
+          'controle avertir',
+          `Mode « avertir » : un fichier au masquage jugé insuffisant sera lu et copié quand même, avec un avertissement.\n` +
+            `Des renseignements peuvent rester visibles par l'IA (les suspects repérés restent masqués). Tapez « oui » : `,
+        ))
+      )
+        return 1;
+      ecrireConfig({ controle: fichier });
+      process.stderr.write(`Contrôle du masquage : ${fichier}. Réglage : ${cheminConfig()}\n`);
       return 0;
     }
 
@@ -385,19 +418,7 @@ async function main(argv: string[]): Promise<number> {
 
     case 'installer': {
       const reglages = cheminReglages(values.reglages);
-      let hook = values['avec-hook'] ?? false;
-      if (values['remplacer-voile']) {
-        const remplacement = remplacerVoile({ reglages, mcp: !values['sans-mcp'], dossierAliasqc: dossierAliasqc() });
-        process.stderr.write(remplacement.lignes.join('\n') + '\n');
-        if (remplacement.avaitHook && !hook) {
-          hook = true; // même protection qu'avant
-          process.stderr.write('voile avait son hook : celui d’aliasqc le remplace.\n');
-        }
-      } else if (voilePresent(reglages)) {
-        process.stderr.write(
-          'voile semble installé sur ce poste : deux outils de masquage donneraient des jetons différents à la même personne. Relancez avec --remplacer-voile pour le remplacer par aliasqc.\n',
-        );
-      }
+      const hook = values['avec-hook'] ?? false;
       const rapport = installer({
         reglages,
         commande: values.commande ?? 'aliasqc',
@@ -424,10 +445,6 @@ async function main(argv: string[]): Promise<number> {
         }
       }
       if (rapport.aFaire) process.stderr.write(`\nEnregistrez le serveur MCP à la main :\n${rapport.aFaire}\n`);
-      if (values['remplacer-voile'])
-        process.stderr.write(
-          '\nLa commande voile reste installée : retirez-la avec « npm uninstall -g @hykocx/voile » si vous n’en avez plus besoin.\n',
-        );
       process.stderr.write('\nRedémarrez Claude Code pour activer aliasqc.\n');
       return rapport.aFaire ? 1 : 0;
     }

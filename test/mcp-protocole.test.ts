@@ -198,38 +198,8 @@ describe('MCP : progression et annulation', () => {
   });
 });
 
-describe('MCP : validation des paramètres', () => {
+describe('MCP : requêtes mal formées', () => {
   const outil = async (name: string, args: unknown) => envoyer('tools/call', { name, arguments: args });
-  const erreurOutil = async (name: string, args: unknown) => {
-    const r = await outil(name, args);
-    assert.equal(r.result?.['isError'], true, JSON.stringify(r));
-    return String((r.result?.['content'] as { text: string }[])[0]?.text);
-  };
-
-  it('paramètre inconnu : erreur que Claude peut corriger, avec une suggestion et la liste des paramètres', async () => {
-    const t = await erreurOutil('lire', { chemin: '/x.txt', ligne_début: 5 });
-    assert.match(t, /paramètre inconnu « ligne_début » \(vouliez-vous dire « ligne_debut » \?\)/);
-    assert.match(t, /Paramètres acceptés : chemin, feuille, ligne_debut/);
-  });
-
-  it('types, entiers, bornes, obligatoires, valeurs permises, objets imbriqués', async () => {
-    assert.match(await erreurOutil('lire', { chemin: 5 }), /« chemin » doit être du texte/);
-    assert.match(
-      await erreurOutil('lire', { chemin: '/x', ligne_debut: 2.5 }),
-      /« ligne_debut » doit être un nombre entier/,
-    );
-    assert.match(await erreurOutil('lire', { chemin: '/x', ligne_fin: 0 }), /« ligne_fin » doit être au moins 1/);
-    assert.match(await erreurOutil('ecrire', { chemin: '/x.txt' }), /« contenu » est obligatoire/);
-    assert.match(await erreurOutil('tableau', { chemin: '/x', limite: 1000 }), /« limite » doit être au plus 500/);
-    assert.match(
-      await erreurOutil('tableau', { chemin: '/x', filtres: [{ colonne: 'A', op: 'like' }] }),
-      /« filtres\[0\]\.op » doit valoir « = », « != »/,
-    );
-    assert.match(
-      await erreurOutil('tableau', { chemin: '/x', calculs: [{ op: 'somme', col: 'B' }] }),
-      /paramètre inconnu « calculs\[0\]\.col »/,
-    );
-  });
 
   it('outil inconnu ou requête mal formée : erreur de protocole (-32602)', async () => {
     assert.equal((await outil('effacer', {})).error?.code, -32602);

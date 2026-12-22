@@ -99,8 +99,8 @@ Redémarrez ensuite Claude Code. L'installation ajoute :
   - `copier` : produit des copies masquées d'un fichier ou d'un dossier (voir [Copies masquées](#copies-masquées-pour-un-dépôt-git)) ;
   - `ecrire` : écrit un fichier texte en remettant les vraies valeurs sur votre poste. Claude ne les voit jamais.
 - **La permission** d'utiliser `lire` sans confirmation (la version masquée ne montre rien de sensible). `ecrire` demande toujours votre accord.
-- **L'avis de nouvelle version** : un hook `SessionStart` (`aliasqc verifier-mise-a-jour`) fait un `git fetch` dans le dossier d'aliasqc au plus une fois par jour et compare la version publiée sur GitHub à la vôtre. Si elle est plus récente, un message s'affiche au début de la session et Claude vous le signale. Il ne modifie jamais rien, se tait hors ligne et ne bloque jamais Claude Code. Pour ne pas l'avoir : `aliasqc installer --sans-verification`.
-- **Des règles de refus** que Claude Code applique lui-même : `Read(~/.aliasqc/**)`, `Edit(~/.aliasqc/**)`, `Bash(aliasqc leve)` et `Bash(aliasqc autoriser)`. Claude ne peut ni lire le coffre avec ses outils de fichiers, ni lancer `aliasqc leve`, qui affiche les vraies valeurs, ni passer outre au [contrôle du masquage](#le-contrôle-du-masquage). Les outils d'aliasqc refusent aussi de lire ou d'écrire le coffre et le dossier `~/.aliasqc`.
+- **L'avis de nouvelle version** : un hook `SessionStart` (`aliasqc verifier-mise-a-jour`) vérifie une fois par 24 h : la première session qui suit fait un `git fetch` dans le dossier d'aliasqc et compare la version publiée sur GitHub à la vôtre ; les autres sessions de ces 24 h ne font rien. Si elle est plus récente, un message s'affiche au début de la session et Claude vous le signale. Un `git fetch` raté (hors ligne) ne compte pas : il est retenté à la session suivante, au plus une fois par heure. Il ne modifie jamais rien, se tait hors ligne et ne bloque jamais Claude Code. Pour ne pas l'avoir : `aliasqc installer --sans-verification`.
+- **Des règles de refus** que Claude Code applique lui-même : `Read(~/.aliasqc/**)`, `Edit(~/.aliasqc/**)`, `Bash(aliasqc leve)`, `Bash(aliasqc autoriser)` et `Bash(aliasqc controle avertir)`. Claude ne peut ni lire le coffre avec ses outils de fichiers, ni lancer `aliasqc leve`, qui affiche les vraies valeurs, ni passer outre au [contrôle du masquage](#le-contrôle-du-masquage). Les outils d'aliasqc refusent aussi de lire ou d'écrire le coffre et le dossier `~/.aliasqc`.
 
 Claude passe par `aliasqc` parce que l'outil le lui demande, mais rien ne l'y oblige. Pour l'y obliger, ajoutez `--avec-hook` :
 
@@ -119,17 +119,9 @@ Votre code et les fichiers propres se lisent normalement. Le hook peut se trompe
 
 Vos propres messages ne sont pas touchés. Dans le chat, Claude parle avec des jetons (`[COURRIEL_1]`) ; les fichiers qu'il produit avec `ecrire` contiennent les vraies valeurs.
 
-Le serveur MCP comprend les deux époques du protocole : la version 2026-07-28, sans état (version et capacités du client dans chaque requête, `server/discover`), et les versions 2024-11-05 à 2025-11-25, qui commencent par `initialize`. Quand le client le demande, il envoie l'avancement des longs travaux (OCR page par page, copie fichier par fichier), et il s'arrête à l'étape suivante si la demande est annulée. Un paramètre mal nommé ou d'un mauvais type est refusé avec un message qui permet à Claude de corriger son appel (« vouliez-vous dire « ligne_debut » ? »). Les documents lus restent en mémoire pour être relus par morceaux, au plus 32 à la fois.
+Le serveur MCP comprend les deux époques du protocole : la version 2026-07-28, sans état (version et capacités du client dans chaque requête, `server/discover`), et les versions 2024-11-05 à 2025-11-25, qui commencent par `initialize`. Quand le client le demande, il envoie l'avancement des longs travaux (OCR page par page, copie fichier par fichier), et il s'arrête à l'étape suivante si la demande est annulée. Les documents lus restent en mémoire pour être relus par morceaux, au plus 32 à la fois.
 
 Le serveur MCP est enregistré avec `claude mcp add --scope user`. La permission, les règles de refus, l'avis de nouvelle version (et le hook de lecture, s'il est demandé) vont dans `~/.claude/settings.json`, à côté de vos réglages existants (une copie est gardée dans `settings.json.aliasqc.bak`).
-
-**voile déjà installé ?** aliasqc en est dérivé : garder les deux donnerait deux coffres, et des jetons différents pour la même personne. Remplacez-le :
-
-```
-aliasqc installer --remplacer-voile
-```
-
-Son serveur MCP, sa permission, ses règles de refus et son hook sont retirés (le hook d'aliasqc prend sa place s'il y en avait un), et `~/.voile` devient `~/.aliasqc` : le coffre, la liste « jamais » et le modèle sont repris tels quels. Ce qui existe déjà des deux côtés, comme deux coffres, n'est jamais fusionné : celui de voile reste dans `~/.voile`. Sans l'option, `aliasqc installer` signale seulement voile. La commande `voile` elle-même reste installée : `npm uninstall -g @hykocx/voile` la retire.
 
 Pour tout retirer :
 
@@ -154,7 +146,6 @@ aliasqc copie documents/ --vers documents-masques/ --coffre ~/.aliasqc/projets/m
 - **Les noms de fichiers et de dossiers sont masqués** aussi : `Paie Julie Tremblay.xlsx` devient `Paie [PERSONNE_1].xlsx`.
 - **Filet de sécurité** : après le nettoyage, aliasqc cherche chaque valeur remplacée dans toutes les parties du fichier produit. S'il en reste une, la copie de ce fichier est refusée.
 - Les originaux ne sont jamais modifiés, et le dossier de sortie ne peut pas être le dossier source. Un CSV en Windows-1252 (export d'Excel sous Windows) est lu correctement et copié en UTF-8.
-- `--substituts` remplace les jetons par des valeurs fictives de même format, utiles pour tester un analyseur : un nom fictif, un NAS fictif valide (commence par 0, jamais attribué), un matricule de même forme (`XQZ001`), un téléphone en 555-01xx, `H0H 0H0`, `personne3@exemple.com`.
 
 Précautions : une copie masquée reste un renseignement personnel au sens de la Loi 25 tant qu'on peut la relier aux personnes (avec le coffre, ou par recoupement). Gardez le dépôt privé et **le coffre hors du dépôt**. Relisez les copies avant de commiter : un nom raté par la détection resterait dans l'historique git.
 
@@ -251,35 +242,46 @@ Julie Tremblay a signé. Mme Tremblay a rappelé. Julie est partie.
 [PERSONNE_1] a signé. Mme [NOM_PERSONNE_1] a rappelé. [PRENOM_PERSONNE_1] est partie.
 ```
 
-L'IA voit ainsi qu'il s'agit de la même personne. Le lien ne se fait que s'il n'y a qu'un seul candidat (avec « Julie Tremblay » et « Marc Tremblay », « Tremblay » seul garde un jeton ordinaire), et jamais d'un document à l'autre. Avec `--substituts`, le nom seul devient la même partie du nom fictif.
+L'IA voit ainsi qu'il s'agit de la même personne. Le lien ne se fait que s'il n'y a qu'un seul candidat (avec « Julie Tremblay » et « Marc Tremblay », « Tremblay » seul garde un jeton ordinaire), et jamais d'un document à l'autre.
 
 ## Le contrôle du masquage
 
 Aucun détecteur n'est parfait. Après chaque détection, aliasqc cherche ce qui ressemble à un renseignement resté en clair, **avant** que Claude reçoive le texte (`lire`, `tableau`, `copier`, `aliasqc pose`, `aliasqc copie`).
 
-**Suspects forts**, masqués en plus avec un jeton `[SUSPECT_n]` (remis par `ecrire` comme les autres) :
+**Suspects**, masqués en plus avec un jeton `[SUSPECT_n]` (remis par `ecrire` comme les autres) :
 
 - une cellule en clair dans une colonne dont les autres cellules sont des noms masqués (au moins la moitié de 4 cellules ou plus), quel que soit son en-tête (« Partie adverse ») ;
 - un organisme : « Syndicat de copropriété … », « Université … », « Ministère … », « Ville de … », « Caisse … », « Commission … », un assureur (« … Assurance ») ;
 - un texte entre parenthèses juste après un nom masqué (« [PERSONNE_3] (assureur ou employeur) »).
 
-**Signaux faibles**, laissés en clair et comptés : la ville avant un code postal, un sigle seul dans une cellule ou entre parenthèses, un nom de domaine (hors courriel), un titre professionnel près d'un nom ou d'une adresse.
-
 **Le verdict**, annoncé à Claude en tête de la lecture :
 
-- *suffisant* : aucun suspect fort ;
+- *suffisant* : aucun suspect ;
 - *suspects masqués* : quelques-uns, masqués, et la lecture continue ;
-- *insuffisant* : plus de 20 % des cellules d'une colonne de noms en clair (au moins 3), ou plus de 40 suspects forts dans le document. La détection a manqué quelque chose de systématique : `lire`, `tableau` et `copier` **refusent le fichier**. Claude reçoit seulement le motif, sans aucune valeur.
+- *insuffisant* : plus de 20 % des cellules d'une colonne de noms en clair (au moins 3), ou plus de 40 suspects dans le document. La détection a manqué quelque chose de systématique.
 
-Vous seul pouvez passer outre, dans un terminal :
+Ce qui arrive alors dépend du mode :
+
+```
+aliasqc controle             # affiche le mode
+aliasqc controle avertir     # par défaut : livré quand même, avec un avertissement
+aliasqc controle refuser     # refusé
+```
+
+En mode « avertir » (par défaut), un fichier insuffisant est lu, calculé et copié, ses suspects masqués, et Claude reçoit un avertissement qu'il doit vous signaler. En mode « refuser », `lire`, `tableau` et `copier` **refusent le fichier** ; Claude reçoit seulement le motif, sans aucune valeur. Le réglage est dans `~/.aliasqc/config.json`.
+
+En mode « refuser », vous seul pouvez passer outre, dans un terminal, pour un fichier ou pour un dossier entier :
 
 ```
 aliasqc autoriser chemin/du/fichier.csv
+aliasqc autoriser chemin/du/dossier
 ```
 
-La commande demande de taper « oui » et refuse de tourner sans terminal (une IA qui lance des commandes n'en a pas) ; l'installation ajoute aussi la règle de refus `Bash(aliasqc autoriser)`. L'autorisation vaut tant que le fichier ne change pas, et les suspects repérés restent masqués. Un mot pris à tort pour un suspect : ajoutez-le à `~/.aliasqc/jamais.txt`.
+Un fichier autorisé l'est tant qu'il ne change pas ; un dossier autorisé l'est avec tout ce qu'il contient, sous-dossiers compris, même les fichiers modifiés ou ajoutés ensuite. Les suspects repérés restent masqués dans les deux cas.
 
-**Les rapports.** Chaque contrôle est noté dans `~/.aliasqc/rapports.jsonl` : la date, une empreinte du chemin (jamais le chemin, qui peut nommer un client), l'extension, le verdict et le nombre de signaux par raison et par colonne. Jamais une valeur. Pour les lire, ou les donner à une IA qui améliore aliasqc :
+`aliasqc autoriser` et `aliasqc controle avertir` demandent de taper « oui » et refusent de tourner sans terminal (une IA qui lance des commandes n'en a pas) ; l'installation ajoute aussi les règles de refus `Bash(aliasqc autoriser)` et `Bash(aliasqc controle avertir)`. Passer à « refuser » reste toujours permis. Le fichier des autorisations ne garde que l'empreinte des chemins, jamais les chemins. Un mot pris à tort pour un suspect : ajoutez-le à `~/.aliasqc/jamais.txt`.
+
+**Les rapports.** Chaque contrôle est noté dans `~/.aliasqc/rapports.jsonl` : la date, une empreinte du chemin (jamais le chemin, qui peut nommer un client), l'extension, le verdict et le nombre de suspects par raison et par colonne. Jamais une valeur. Pour les lire, ou les donner à une IA qui améliore aliasqc :
 
 ```
 aliasqc rapports [--json]

@@ -70,9 +70,33 @@ describe('vérification des mises à jour', () => {
     });
     // Le clone n'est jamais modifié par la vérification.
     assert.equal(JSON.parse(readFileSync(join(d.poste, 'package.json'), 'utf8')).version, '0.3.0');
-    // Et l'avis revient à chaque session tant que le poste n'est pas à jour.
+    // Les autres sessions de ces 24 h ne font rien, pas même l'avis ; il revient le lendemain.
     const soir = new Date('2026-12-15T18:00:00Z');
-    assert.ok(verifierMiseAJour({ dossier: d.poste, etat: d.etat, maintenant: soir }));
+    assert.equal(verifierMiseAJour({ dossier: d.poste, etat: d.etat, maintenant: soir }), undefined);
+    const mercredi = new Date('2026-12-16T10:00:00Z');
+    assert.ok(verifierMiseAJour({ dossier: d.poste, etat: d.etat, maintenant: mercredi }));
+  });
+
+  it('un fetch raté ne compte pas : retenté une heure plus tard, pas à chaque session', () => {
+    const d = depots();
+    const origine = git(d.poste, 'remote', 'get-url', 'origin');
+    git(d.poste, 'remote', 'set-url', 'origin', join(temp, 'hors-ligne.git'));
+    const neuf = new Date('2026-12-14T09:00:00Z');
+    assert.equal(verifierMiseAJour({ dossier: d.poste, etat: d.etat, maintenant: neuf }), undefined);
+    const etat = JSON.parse(readFileSync(d.etat, 'utf8'));
+    assert.equal(etat.dernierFetch, undefined);
+    assert.equal(etat.dernierEchec, neuf.toISOString());
+
+    git(d.poste, 'remote', 'set-url', 'origin', origine); // de retour en ligne
+    publier(d.auteur, '0.4.0');
+    const neufTrente = new Date('2026-12-14T09:30:00Z');
+    assert.equal(verifierMiseAJour({ dossier: d.poste, etat: d.etat, maintenant: neufTrente }), undefined);
+    const dix = new Date('2026-12-14T10:05:00Z');
+    assert.deepEqual(verifierMiseAJour({ dossier: d.poste, etat: d.etat, maintenant: dix }), {
+      locale: '0.3.0',
+      distante: '0.4.0',
+    });
+    assert.equal(JSON.parse(readFileSync(d.etat, 'utf8')).dernierFetch, dix.toISOString());
   });
 
   it('se tait hors d’un clone Git, ou sans dépôt distant joignable', () => {

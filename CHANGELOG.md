@@ -1,5 +1,27 @@
 # Changements
 
+## 0.5.0 — 2026-12-21
+
+### Le contrôle du masquage, plus souple
+
+Motif : un fichier jugé « insuffisant » était refusé sans autre issue qu'une autorisation fichier par fichier, à refaire à chaque modification.
+
+- **Mode « avertir », par défaut** (`~/.aliasqc/config.json`) : un fichier insuffisant est lu, calculé et copié quand même, ses suspects masqués, avec un avertissement que Claude doit signaler. `aliasqc controle refuser` rétablit le refus d'avant ; `aliasqc controle` affiche le mode. Revenir à « avertir » demande un terminal et « oui » ; règle de refus `Bash(aliasqc controle avertir)` et refus du hook.
+- **`aliasqc autoriser <dossier>`** (en mode « refuser ») : tout ce que contient le dossier, sous-dossiers compris, même modifié ou ajouté ensuite.
+- **Les autorisations ne gardent plus les chemins en clair** (un chemin peut nommer un client) : l'empreinte SHA-256 du chemin, comme les rapports. Les autorisations d'avant sont converties à la première lecture.
+
+### La vérification des mises à jour, une fois par 24 h
+
+- Les sessions qui suivent une vérification réussie de moins de 24 h ne font plus rien (ni `git`, ni avis) ; avant, la version était comparée et l'avis répété à chaque session.
+- **Un `git fetch` raté** (hors ligne) ne compte plus comme fait : il est retenté à la session suivante, au plus une fois par heure. Avant, il fallait attendre 24 h.
+
+### Retiré (sans effet sur le masquage)
+
+- **Les signaux faibles du contrôle** (ville avant un code postal, sigle, nom de domaine, titre) : ils ne masquaient rien et ne changeaient pas le verdict. Les suspects (colonne de noms, organisme, entre parenthèses) restent.
+- **`aliasqc installer --remplacer-voile`**, la détection de voile et la reconnaissance des copies faites par voile.
+- **`--substituts`** de `aliasqc copie` et de l'outil `copier`.
+- **La validation des paramètres MCP** contre le schéma des outils : les outils vérifient eux-mêmes ce qu'ils utilisent.
+
 ## 0.4.0 — 2026-12-13
 
 ### Les nouvelles versions signalées

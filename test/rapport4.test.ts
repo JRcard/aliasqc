@@ -148,9 +148,6 @@ describe('texte déjà masqué', () => {
     const t =
       '<!-- Copie masquée par aliasqc ; les jetons comme [PERSONNE_1] remplacent les renseignements personnels. -->\n\nBonjour [PERSONNE_2].';
     assert.equal(masquer(t, coffre), t);
-    // Les copies faites par voile, dont aliasqc est dérivé, portent l'ancien en-tête.
-    const ancienne = t.replace('Copie masquée par aliasqc', 'Copie voilée par voile');
-    assert.equal(masquer(ancienne, coffre), ancienne);
   });
 });
 

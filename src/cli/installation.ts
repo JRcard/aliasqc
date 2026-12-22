@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { OUTIL_LIRE, OUTILS_SURVEILLES } from './hook.ts';
@@ -49,6 +49,7 @@ export const REGLES_REFUS = [
   'Bash(aliasqc leve *)',
   'Bash(aliasqc autoriser)',
   'Bash(aliasqc autoriser *)',
+  'Bash(aliasqc controle avertir)',
 ];
 
 const estAliasqc = (commande: string) =>
@@ -154,128 +155,6 @@ export function installer(o: OptionsInstallation): Rapport {
   } else {
     rapport.lignes.push('Serveur MCP « aliasqc » enregistré (portée utilisateur).');
   }
-  return rapport;
-}
-
-/*
- * voile, dont aliasqc est dérivé : un poste qui l'a déjà aurait deux serveurs pour la même chose, et deux
- * coffres qui donnent des jetons différents à la même personne. On le remplace, on ne cohabite pas.
- */
-
-/** Ce que voile ajoute à settings.json : permission de ses outils, règles de refus, hook. */
-const REGLES_REFUS_VOILE = ['Read(~/.voile/**)', 'Edit(~/.voile/**)', 'Bash(voile leve)', 'Bash(voile leve *)'];
-const estPermissionVoile = (p: string) => /^mcp__voile__/.test(p) || REGLES_REFUS_VOILE.includes(p);
-const estHookVoile = (commande: string) =>
-  /(^|[\s/\\])voile(\.cmd|\.ps1|\.js|\.ts)?["']?\s+hook\b/.test(commande) ||
-  /[/\\]voile[/\\]([^\s"']*[/\\])?cli[/\\]index\.(js|ts)["']?\s+hook\b/.test(commande);
-
-export const dossierVoileDefaut = (): string => join(homedir(), '.voile');
-
-/** Indices que voile est installé : ses réglages dans settings.json, ou son dossier de données. */
-export function voilePresent(reglages: string, dossierVoile = dossierVoileDefaut()): boolean {
-  if (existsSync(dossierVoile)) return true;
-  if (!existsSync(reglages)) return false;
-  const r = lireReglages(reglages);
-  const permissions = [...(r.permissions?.allow ?? []), ...(r.permissions?.deny ?? [])];
-  const hooks = Object.values(r.hooks ?? {}).flatMap((groupes) => groupes.flatMap((g) => g.hooks));
-  return permissions.some(estPermissionVoile) || hooks.some((h) => estHookVoile(h.command));
-}
-
-/** Retire de settings.json tout ce que voile a ajouté. Renvoie le nombre de réglages retirés et la présence d'un hook. */
-function retirerVoile(reglages: Reglages): { retires: number; avaitHook: boolean } {
-  let retires = 0;
-  let avaitHook = false;
-  for (const [evenement, groupes] of Object.entries(reglages.hooks ?? {})) {
-    const restants = groupes
-      .map((g) => {
-        const hooks = g.hooks.filter((h) => !estHookVoile(h.command));
-        if (hooks.length < g.hooks.length) avaitHook = true;
-        retires += g.hooks.length - hooks.length;
-        return { ...g, hooks };
-      })
-      .filter((g) => g.hooks.length > 0);
-    if (restants.length > 0) reglages.hooks![evenement] = restants;
-    else delete reglages.hooks![evenement];
-  }
-  if (reglages.hooks && Object.keys(reglages.hooks).length === 0) delete reglages.hooks;
-  const permissions = reglages.permissions;
-  if (permissions) {
-    for (const cle of ['allow', 'deny'] as const) {
-      const liste = permissions[cle];
-      if (!liste) continue;
-      const gardees = liste.filter((p) => !estPermissionVoile(p));
-      retires += liste.length - gardees.length;
-      if (gardees.length > 0) permissions[cle] = gardees;
-      else delete permissions[cle];
-    }
-    if (Object.keys(permissions).length === 0) delete reglages.permissions;
-  }
-  return { retires, avaitHook };
-}
-
-/**
- * Déplace les données de voile (coffre, coffres de projets, liste « jamais », modèle, OCR) vers celles
- * d'aliasqc. Ce qui existe déjà des deux côtés (deux coffres, par exemple) n'est jamais fusionné ni écrasé :
- * il reste dans le dossier de voile, et le rapport le dit.
- */
-function deplacerDonnees(source: string, cible: string, lignes: string[]): void {
-  if (!existsSync(source)) return;
-  if (!existsSync(cible)) {
-    try {
-      renameSync(source, cible);
-      lignes.push(`Données de voile déplacées : ${source} → ${cible}`);
-      return;
-    } catch {
-      // Un fichier encore ouvert (voile tourne dans une session) : on copie, puis on tente de supprimer.
-    }
-  }
-  mkdirSync(cible, { recursive: true });
-  const laisses: string[] = [];
-  for (const nom of readdirSync(source)) {
-    if (existsSync(join(cible, nom))) laisses.push(nom);
-    else cpSync(join(source, nom), join(cible, nom), { recursive: true });
-  }
-  lignes.push(`Données de voile copiées : ${source} → ${cible}`);
-  if (laisses.length > 0) {
-    lignes.push(
-      `Déjà dans ${cible}, laissés dans ${source} (deux coffres ne se fusionnent pas) : ${laisses.join(', ')}`,
-    );
-    return;
-  }
-  try {
-    rmSync(source, { recursive: true });
-  } catch {
-    lignes.push(
-      `${source} n'a pas pu être supprimé (voile tourne peut-être encore) : supprimez-le après avoir redémarré Claude Code.`,
-    );
-  }
-}
-
-export interface OptionsRemplacement {
-  reglages: string;
-  /** Faux dans les tests : n'appelle pas « claude mcp ». */
-  mcp: boolean;
-  dossierVoile?: string;
-  dossierAliasqc: string;
-}
-
-/** Retire voile de Claude Code (serveur MCP, permissions, hook) et reprend ses données. */
-export function remplacerVoile(o: OptionsRemplacement): Rapport & { avaitHook: boolean } {
-  const rapport: Rapport & { avaitHook: boolean } = { lignes: [], avaitHook: false };
-  if (existsSync(o.reglages)) {
-    const reglages = lireReglages(o.reglages);
-    const { retires, avaitHook } = retirerVoile(reglages);
-    rapport.avaitHook = avaitHook;
-    if (retires > 0) ecrire(o.reglages, reglages);
-    rapport.lignes.push(
-      retires > 0 ? `${retires} réglage(s) de voile retiré(s) de ${o.reglages}` : `Rien de voile dans ${o.reglages}`,
-    );
-  }
-  if (o.mcp) {
-    const erreur = claudeMcp(['remove', '--scope', 'user', 'voile']);
-    rapport.lignes.push(erreur ? `Serveur MCP « voile » : ${erreur}` : 'Serveur MCP « voile » retiré.');
-  }
-  deplacerDonnees(o.dossierVoile ?? dossierVoileDefaut(), o.dossierAliasqc, rapport.lignes);
   return rapport;
 }
 
